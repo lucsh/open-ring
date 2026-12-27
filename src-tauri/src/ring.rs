@@ -1,10 +1,10 @@
 //! The overlay window: showing it at the pointer, tracking the pointer, and running actions.
 use crate::{
-    config::{self, Action, Item, MediaCommand},
+    config::{self, Action, Dial, Item, MediaCommand},
     keys, platform, AppState,
 };
 use serde::Serialize;
-use std::{thread, time::{Duration, Instant}};
+use std::{thread, sync::mpsc, time::{Duration, Instant}};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
@@ -33,6 +33,8 @@ pub struct RingState {
 struct Opened {
     accent: String,
     hold: bool,
+    /// Wheel events arrive with the opposite sign to how dials should turn.
+    flip_wheel: bool,
     items: Vec<Item>,
 }
 
@@ -173,6 +175,7 @@ pub fn pressed(app: &AppHandle) {
         Opened {
             accent: config.accent.clone(),
             hold: config.hold,
+            flip_wheel: platform::wheel_reversed() != config.reverse_dials,
             items: config.items_for(platform::focused_app().as_deref()).to_vec(),
         }
     };
@@ -293,7 +296,7 @@ pub fn toggle_mute() -> String {
 pub fn perform(app: AppHandle, path: Vec<usize>, stay: bool) {
     let state = app.state::<AppState>();
     let Some(action) = config::find(&state.ring.lock().unwrap().items, &path).map(|i| i.action.clone()) else { return };
-    if stay && matches!(action, Action::Media { .. } | Action::Mute) {
+    if stay && matches!(action, Action::Media { .. } | Action::Mute | Action::MuteMic) {
         if let Err(e) = run(&action) {
             crate::report(&app, &e);
         }
@@ -308,13 +311,52 @@ pub fn perform(app: AppHandle, path: Vec<usize>, stay: bool) {
         while platform::modifiers_down() && start.elapsed() < Duration::from_millis(1500) {
             thread::sleep(Duration::from_millis(10));
         }
-        let handle = app.clone();
-        let _ = app.run_on_main_thread(move || {
-            if let Err(e) = run(&action) {
-                crate::report(&handle, &e);
+        let steps = if let Action::Steps { steps } = action { steps } else { vec![action] };
+        for step in steps {
+            if let Action::Wait { ms } = step {
+                thread::sleep(Duration::from_millis(ms.into()));
+                continue;
             }
-        });
+            if let Err(e) = run_on_main(&app, step) {
+                crate::report(&app, &e);
+                return;
+            }
+            // Gives the app in front a moment to react before the next step.
+            thread::sleep(Duration::from_millis(40));
+        }
     });
+}
+
+/// Runs an action on the main thread and waits for its result.
+fn run_on_main(app: &AppHandle, action: Action) -> Result<(), String> {
+    let (done, result) = mpsc::channel();
+    app.run_on_main_thread(move || {
+        let _ = done.send(run(&action));
+    })
+    .map_err(|e| e.to_string())?;
+    result.recv().map_err(|e| e.to_string())?
+}
+
+/// Turns the dial at `path`: up for positive notches, down for negative. The ring stays open.
+/// Returns false if a key held from the trigger would corrupt the shortcut.
+#[tauri::command]
+pub fn turn_dial(app: AppHandle, path: Vec<usize>, notches: i32) -> Result<bool, String> {
+    let state = app.state::<AppState>();
+    let found = config::find(&state.ring.lock().unwrap().items, &path).map(|i| i.action.clone());
+    let Some(Action::Dial { dial, mac }) = found else { return Ok(false) };
+    if platform::modifiers_down() {
+        return Ok(false);
+    }
+    let dial = for_this_os(dial, mac);
+    let combo = keys::parse_combo(if notches > 0 { &dial.up } else { &dial.down })?;
+    for _ in 0..notches.unsigned_abs().min(5) {
+        keys::send(&combo)?;
+    }
+    Ok(true)
+}
+
+fn for_this_os(dial: Dial, mac: Option<Dial>) -> Dial {
+    mac.filter(|_| cfg!(target_os = "macos")).unwrap_or(dial)
 }
 
 fn run(action: &Action) -> Result<(), String> {
@@ -333,7 +375,14 @@ fn run(action: &Action) -> Result<(), String> {
             Some(target) => platform::open(target),
             None => Err("This bubble has nothing to open on this computer.".into()),
         },
-        // The ring handles these itself.
-        Action::Volume { .. } | Action::Folder { .. } => Ok(()),
+        Action::MuteMic => platform::toggle_mic(),
+        Action::Lock => platform::lock(),
+        Action::Text { text } => keys::type_text(text),
+        Action::Dial { dial, mac } => match for_this_os(dial.clone(), mac.clone()).press {
+            Some(press) => keys::send(&keys::parse_combo(&press)?),
+            None => Ok(()),
+        },
+        // Handled by the ring page or by `perform`.
+        Action::Volume { .. } | Action::Folder { .. } | Action::Steps { .. } | Action::Wait { .. } => Ok(()),
     }
 }

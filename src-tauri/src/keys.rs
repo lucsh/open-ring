@@ -133,6 +133,11 @@ pub fn tap(key: Key) -> Result<(), String> {
 }
 
 /// Must run on the main thread, like [`tap`].
+pub fn type_text(text: &str) -> Result<(), String> {
+    keyboard()?.text(text).map_err(|e| e.to_string())
+}
+
+/// Must run on the main thread, like [`tap`].
 pub fn send(combo: &Combo) -> Result<(), String> {
     let mut kb = keyboard()?;
     let mut result = Ok(());

@@ -5,6 +5,9 @@ use std::{fs, path::Path};
 
 pub const VERSION: u32 = 1;
 pub const MAX_ITEMS: usize = 8;
+const MAX_STEPS: usize = 20;
+const MAX_TEXT: usize = 2000;
+const MAX_WAIT_MS: u32 = 10_000;
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -15,6 +18,9 @@ pub struct Config {
     /// Show the ring only while the trigger is held, instead of letting a tap leave it open.
     #[serde(default)]
     pub hold: bool,
+    /// Scrolling forward turns dials down instead of up.
+    #[serde(default)]
+    pub reverse_dials: bool,
     pub items: Vec<Item>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub profiles: Vec<Profile>,
@@ -40,9 +46,14 @@ impl Profile {
     }
 }
 
+/// Ignores case, ".exe", and a year at the end: Adobe apps on macOS are named like "Adobe Photoshop 2026".
 fn app_key(name: &str) -> String {
     let name = name.trim().to_lowercase();
-    name.strip_suffix(".exe").map(str::to_string).unwrap_or(name)
+    let name = name.strip_suffix(".exe").unwrap_or(&name);
+    match name.rsplit_once(' ') {
+        Some((app, year)) if year.len() == 4 && year.starts_with("20") && year.parse::<u16>().is_ok() => app.into(),
+        _ => name.into(),
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -71,6 +82,28 @@ pub enum Action {
         mac: Option<String>,
     },
     Folder { items: Vec<Item> },
+    /// Scrolling over the bubble presses `up` or `down`; clicking it presses `press`.
+    Dial {
+        #[serde(flatten)]
+        dial: Dial,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mac: Option<Dial>,
+    },
+    MuteMic,
+    Lock,
+    Text { text: String },
+    /// Other actions, one after another.
+    Steps { steps: Vec<Action> },
+    /// A pause between steps.
+    Wait { ms: u32 },
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Dial {
+    pub up: String,
+    pub down: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub press: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -150,20 +183,27 @@ impl Config {
         app.and_then(|app| self.profiles.iter().find(|p| p.matches(app))).map_or(&self.items, |p| &p.items)
     }
 
-    /// Everything this config could launch, for the import preview.
+    /// Everything this config could launch or type, for the import preview.
     pub fn launches(&self) -> Vec<String> {
+        fn describe(label: &str, action: &Action, out: &mut Vec<String>) {
+            match action {
+                Action::Open { windows, mac } => {
+                    for (os, target) in [("Windows", windows), ("Mac", mac)] {
+                        if let Some(t) = target {
+                            out.push(format!("{label} opens ({os}): {t}"));
+                        }
+                    }
+                }
+                Action::Text { text } => out.push(format!("{label} types: {text}")),
+                _ => {}
+            }
+        }
         fn walk(items: &[Item], out: &mut Vec<String>) {
             for item in items {
                 match &item.action {
-                    Action::Open { windows, mac } => {
-                        for (os, target) in [("Windows", windows), ("Mac", mac)] {
-                            if let Some(t) = target {
-                                out.push(format!("{} ({os}): {t}", item.label));
-                            }
-                        }
-                    }
                     Action::Folder { items } => walk(items, out),
-                    _ => {}
+                    Action::Steps { steps } => steps.iter().for_each(|s| describe(&item.label, s, out)),
+                    action => describe(&item.label, action, out),
                 }
             }
         }
@@ -197,28 +237,46 @@ fn validate_items(items: &[Item], place: &str, depth: usize) -> Result<(), Strin
     }
     for item in items {
         let name = if item.label.is_empty() { "A bubble" } else { &item.label };
-        let context = |e: String| format!("{name}: {e}");
-        match &item.action {
-            Action::Keys { keys, mac } => {
-                keys::parse_combo(keys).map_err(context)?;
-                if let Some(mac) = mac {
-                    keys::parse_combo(mac).map_err(context)?;
-                }
-            }
-            Action::Volume { step } if !(0.5..=25.0).contains(step) => {
-                return Err(format!("{name}: the volume step must be between 0.5 and 25."));
-            }
-            Action::Open { windows, mac } => {
-                let filled = |t: &Option<String>| t.as_deref().is_some_and(|t| !t.trim().is_empty());
-                if !filled(windows) && !filled(mac) {
-                    return Err(format!("{name}: enter something to open."));
-                }
-            }
-            Action::Folder { items } => validate_items(items, name, depth + 1)?,
-            _ => {}
+        if let Action::Folder { items } = &item.action {
+            validate_items(items, name, depth + 1)?;
+        } else {
+            validate_action(&item.action, false).map_err(|e| format!("{name}: {e}"))?;
         }
     }
     Ok(())
+}
+
+fn validate_action(action: &Action, is_step: bool) -> Result<(), String> {
+    let combo = |keys: &str| keys::parse_combo(keys).map(|_| ());
+    let optional = |keys: &Option<String>| keys.as_deref().map_or(Ok(()), combo);
+    match action {
+        Action::Keys { keys, mac } => combo(keys).and(optional(mac)),
+        Action::Open { windows, mac } => {
+            let filled = |t: &Option<String>| t.as_deref().is_some_and(|t| !t.trim().is_empty());
+            if filled(windows) || filled(mac) { Ok(()) } else { Err("enter something to open.".into()) }
+        }
+        Action::Text { text } if text.is_empty() => Err("enter some text to type.".into()),
+        Action::Text { text } if text.chars().count() > MAX_TEXT => Err(format!("text can be at most {MAX_TEXT} characters.")),
+        Action::Media { .. } | Action::Mute | Action::MuteMic | Action::Lock | Action::Text { .. } => Ok(()),
+        Action::Wait { ms } if is_step => {
+            if *ms <= MAX_WAIT_MS { Ok(()) } else { Err(format!("a wait can be at most {} seconds.", MAX_WAIT_MS / 1000)) }
+        }
+        _ if is_step => Err("that can't be used as a step.".into()),
+        Action::Wait { .. } => Err("a wait only works as a step.".into()),
+        Action::Volume { step } if (0.5..=25.0).contains(step) => Ok(()),
+        Action::Volume { .. } => Err("the volume step must be between 0.5 and 25.".into()),
+        Action::Dial { dial, mac } => [Some(dial), mac.as_ref()].into_iter().flatten().try_for_each(|d| {
+            combo(&d.up)?;
+            combo(&d.down)?;
+            optional(&d.press)
+        }),
+        Action::Steps { steps } if steps.is_empty() || steps.len() > MAX_STEPS => Err(format!("use 1 to {MAX_STEPS} steps.")),
+        Action::Steps { steps } => steps
+            .iter()
+            .enumerate()
+            .try_for_each(|(i, s)| validate_action(s, true).map_err(|e| format!("step {}: {e}", i + 1))),
+        Action::Folder { .. } => unreachable!("folders are checked by validate_items"),
+    }
 }
 
 #[cfg(test)]
@@ -257,6 +315,7 @@ mod tests {
         c.profiles.push(Profile { name: "Paint".into(), windows: app("Paint.exe"), mac: app("Paint"), items: items.clone() });
         c.validate().unwrap();
         assert_eq!(c.items_for(Some("PAINT.EXE")), items);
+        assert_eq!(c.items_for(Some("Paint 2026")), items);
         assert_eq!(c.items_for(Some("other.exe")), c.items);
         assert_eq!(c.items_for(None), c.items);
         c.profiles.push(Profile { name: "Again".into(), windows: app("paint"), mac: None, items });
@@ -278,6 +337,45 @@ mod tests {
         let mut c = Config::default();
         c.items[0].action = Action::Open { windows: Some(" ".into()), mac: None };
         assert!(c.validate().is_err());
+    }
+
+    fn with(action: &str) -> Result<Config, String> {
+        Config::parse(&format!(
+            r##"{{"version":1,"trigger":"F8","accent":"#00C8B4","items":[{{"label":"X","icon":"x","action":{action}}}]}}"##
+        ))
+    }
+
+    #[test]
+    fn dials_and_steps() {
+        let c = with(r#"{"type":"dial","up":"Mod+Equal","down":"Mod+Minus","press":"Mod+0"}"#).unwrap();
+        assert_eq!(Config::parse(&serde_json::to_string(&c).unwrap()).unwrap(), c);
+        with(r#"{"type":"dial","up":"A","down":"B","mac":{"up":"C","down":"D"}}"#).unwrap();
+        assert!(with(r#"{"type":"dial","up":"A","down":""}"#).is_err());
+
+        let steps = |s: &str| with(&format!(r#"{{"type":"steps","steps":[{s}]}}"#));
+        let c = steps(r#"{"type":"keys","keys":"Win+R"},{"type":"wait","ms":300},{"type":"text","text":"calc"}"#).unwrap();
+        assert_eq!(c.launches(), ["X types: calc"]);
+        assert!(steps("").is_err());
+        assert!(steps(r#"{"type":"wait","ms":60000}"#).is_err());
+        assert!(steps(r#"{"type":"volume","step":2}"#).is_err());
+        assert!(steps(r#"{"type":"steps","steps":[{"type":"mute"}]}"#).is_err());
+        assert!(steps(r#"{"type":"folder","items":[]}"#).is_err());
+        assert!(with(r#"{"type":"wait","ms":10}"#).is_err());
+    }
+
+    #[test]
+    fn built_in_rings_are_valid() {
+        #[derive(Deserialize)]
+        struct BuiltIn {
+            library: Vec<Item>,
+            rings: Vec<Profile>,
+        }
+        let b: BuiltIn = serde_json::from_str(include_str!("../tests-data/library.json")).unwrap();
+        for item in b.library {
+            validate_items(&[item], "library", 0).unwrap();
+        }
+        let config = Config { profiles: b.rings, ..Config::default() };
+        config.validate().unwrap();
     }
 
     #[test]

@@ -65,6 +65,7 @@ fn main() {
             ring::volume_text,
             ring::step_volume,
             ring::toggle_mute,
+            ring::turn_dial,
             settings::get_status,
             settings::save_config,
             settings::pause_trigger,

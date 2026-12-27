@@ -1,0 +1,1524 @@
+{
+ "library": [
+  {
+   "label": "Play / Pause",
+   "icon": "play",
+   "action": {
+    "type": "media",
+    "command": "play-pause"
+   }
+  },
+  {
+   "label": "Next",
+   "icon": "next",
+   "action": {
+    "type": "media",
+    "command": "next"
+   }
+  },
+  {
+   "label": "Previous",
+   "icon": "previous",
+   "action": {
+    "type": "media",
+    "command": "previous"
+   }
+  },
+  {
+   "label": "Volume",
+   "icon": "volume",
+   "action": {
+    "type": "volume",
+    "step": 2
+   }
+  },
+  {
+   "label": "Mute",
+   "icon": "mute",
+   "action": {
+    "type": "mute"
+   }
+  },
+  {
+   "label": "Mute microphone",
+   "icon": "mic-off",
+   "action": {
+    "type": "mute-mic"
+   }
+  },
+  {
+   "label": "Zoom",
+   "icon": "zoom",
+   "action": {
+    "type": "dial",
+    "up": "Mod+Equal",
+    "down": "Mod+Minus",
+    "press": "Mod+0"
+   }
+  },
+  {
+   "label": "Undo / redo",
+   "icon": "undo",
+   "action": {
+    "type": "dial",
+    "up": "Mod+Y",
+    "down": "Mod+Z",
+    "mac": {
+     "up": "Mod+Shift+Z",
+     "down": "Mod+Z"
+    }
+   }
+  },
+  {
+   "label": "Switch tabs",
+   "icon": "app",
+   "action": {
+    "type": "dial",
+    "up": "Ctrl+Shift+Tab",
+    "down": "Ctrl+Tab"
+   }
+  },
+  {
+   "label": "Page up / down",
+   "icon": "files",
+   "action": {
+    "type": "dial",
+    "up": "PageUp",
+    "down": "PageDown"
+   }
+  },
+  {
+   "label": "Left / right",
+   "icon": "next",
+   "action": {
+    "type": "dial",
+    "up": "Left",
+    "down": "Right"
+   }
+  },
+  {
+   "label": "Copy",
+   "icon": "copy",
+   "action": {
+    "type": "keys",
+    "keys": "Mod+C"
+   }
+  },
+  {
+   "label": "Paste",
+   "icon": "paste",
+   "action": {
+    "type": "keys",
+    "keys": "Mod+V"
+   }
+  },
+  {
+   "label": "Cut",
+   "icon": "cut",
+   "action": {
+    "type": "keys",
+    "keys": "Mod+X"
+   }
+  },
+  {
+   "label": "Undo",
+   "icon": "undo",
+   "action": {
+    "type": "keys",
+    "keys": "Mod+Z"
+   }
+  },
+  {
+   "label": "Redo",
+   "icon": "redo",
+   "action": {
+    "type": "keys",
+    "keys": "Mod+Y",
+    "mac": "Mod+Shift+Z"
+   }
+  },
+  {
+   "label": "Select all",
+   "icon": "check",
+   "action": {
+    "type": "keys",
+    "keys": "Mod+A"
+   }
+  },
+  {
+   "label": "Save",
+   "icon": "save",
+   "action": {
+    "type": "keys",
+    "keys": "Mod+S"
+   }
+  },
+  {
+   "label": "Find",
+   "icon": "search",
+   "action": {
+    "type": "keys",
+    "keys": "Mod+F"
+   }
+  },
+  {
+   "label": "Type text",
+   "icon": "type",
+   "action": {
+    "type": "text",
+    "text": "Hello!"
+   }
+  },
+  {
+   "label": "Screenshot",
+   "icon": "camera",
+   "action": {
+    "type": "keys",
+    "keys": "Win+Shift+S",
+    "mac": "Cmd+Shift+5"
+   }
+  },
+  {
+   "label": "All windows",
+   "icon": "windows",
+   "action": {
+    "type": "keys",
+    "keys": "Win+Tab",
+    "mac": "Ctrl+Up"
+   }
+  },
+  {
+   "label": "Show desktop",
+   "icon": "home",
+   "action": {
+    "type": "keys",
+    "keys": "Win+D",
+    "mac": "F11"
+   }
+  },
+  {
+   "label": "Close window",
+   "icon": "close",
+   "action": {
+    "type": "keys",
+    "keys": "Alt+F4",
+    "mac": "Mod+W"
+   }
+  },
+  {
+   "label": "Maximize",
+   "icon": "maximize",
+   "action": {
+    "type": "keys",
+    "keys": "Win+Up",
+    "mac": "Ctrl+Cmd+F"
+   }
+  },
+  {
+   "label": "Search",
+   "icon": "search",
+   "action": {
+    "type": "keys",
+    "keys": "Win+S",
+    "mac": "Mod+Space"
+   }
+  },
+  {
+   "label": "Lock screen",
+   "icon": "lock",
+   "action": {
+    "type": "lock"
+   }
+  },
+  {
+   "label": "Open…",
+   "icon": "app",
+   "action": {
+    "type": "open",
+    "windows": "notepad.exe",
+    "mac": "TextEdit"
+   }
+  },
+  {
+   "label": "Shortcut",
+   "icon": "keyboard",
+   "action": {
+    "type": "keys",
+    "keys": "Mod+C"
+   }
+  },
+  {
+   "label": "Custom dial",
+   "icon": "dial",
+   "action": {
+    "type": "dial",
+    "up": "Up",
+    "down": "Down"
+   }
+  },
+  {
+   "label": "Several steps",
+   "icon": "steps",
+   "action": {
+    "type": "steps",
+    "steps": [
+     {
+      "type": "keys",
+      "keys": "Mod+A"
+     },
+     {
+      "type": "keys",
+      "keys": "Mod+C"
+     }
+    ]
+   }
+  },
+  {
+   "label": "Folder",
+   "icon": "folder",
+   "action": {
+    "type": "folder",
+    "items": [
+     {
+      "label": "Play / Pause",
+      "icon": "play",
+      "action": {
+       "type": "media",
+       "command": "play-pause"
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "rings": [
+  {
+   "name": "Chrome",
+   "windows": "chrome.exe",
+   "mac": "Google Chrome",
+   "items": [
+    {
+     "label": "Switch tabs",
+     "icon": "app",
+     "action": {
+      "type": "dial",
+      "up": "Ctrl+Shift+Tab",
+      "down": "Ctrl+Tab"
+     }
+    },
+    {
+     "label": "New tab",
+     "icon": "plus",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+T"
+     }
+    },
+    {
+     "label": "Zoom",
+     "icon": "zoom",
+     "action": {
+      "type": "dial",
+      "up": "Mod+Equal",
+      "down": "Mod+Minus",
+      "press": "Mod+0"
+     }
+    },
+    {
+     "label": "Reload",
+     "icon": "refresh",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+R"
+     }
+    },
+    {
+     "label": "Close tab",
+     "icon": "close",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+W"
+     }
+    },
+    {
+     "label": "Reopen tab",
+     "icon": "undo",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+Shift+T"
+     }
+    },
+    {
+     "label": "Back",
+     "icon": "back",
+     "action": {
+      "type": "keys",
+      "keys": "Alt+Left",
+      "mac": "Mod+BracketLeft"
+     }
+    },
+    {
+     "label": "Find",
+     "icon": "search",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+F"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Edge",
+   "windows": "msedge.exe",
+   "mac": "Microsoft Edge",
+   "items": [
+    {
+     "label": "Switch tabs",
+     "icon": "app",
+     "action": {
+      "type": "dial",
+      "up": "Ctrl+Shift+Tab",
+      "down": "Ctrl+Tab"
+     }
+    },
+    {
+     "label": "New tab",
+     "icon": "plus",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+T"
+     }
+    },
+    {
+     "label": "Zoom",
+     "icon": "zoom",
+     "action": {
+      "type": "dial",
+      "up": "Mod+Equal",
+      "down": "Mod+Minus",
+      "press": "Mod+0"
+     }
+    },
+    {
+     "label": "Reload",
+     "icon": "refresh",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+R"
+     }
+    },
+    {
+     "label": "Close tab",
+     "icon": "close",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+W"
+     }
+    },
+    {
+     "label": "Reopen tab",
+     "icon": "undo",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+Shift+T"
+     }
+    },
+    {
+     "label": "Back",
+     "icon": "back",
+     "action": {
+      "type": "keys",
+      "keys": "Alt+Left",
+      "mac": "Mod+BracketLeft"
+     }
+    },
+    {
+     "label": "Find",
+     "icon": "search",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+F"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Firefox",
+   "windows": "firefox.exe",
+   "mac": "Firefox",
+   "items": [
+    {
+     "label": "Switch tabs",
+     "icon": "app",
+     "action": {
+      "type": "dial",
+      "up": "Ctrl+Shift+Tab",
+      "down": "Ctrl+Tab"
+     }
+    },
+    {
+     "label": "New tab",
+     "icon": "plus",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+T"
+     }
+    },
+    {
+     "label": "Zoom",
+     "icon": "zoom",
+     "action": {
+      "type": "dial",
+      "up": "Mod+Equal",
+      "down": "Mod+Minus",
+      "press": "Mod+0"
+     }
+    },
+    {
+     "label": "Reload",
+     "icon": "refresh",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+R"
+     }
+    },
+    {
+     "label": "Close tab",
+     "icon": "close",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+W"
+     }
+    },
+    {
+     "label": "Reopen tab",
+     "icon": "undo",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+Shift+T"
+     }
+    },
+    {
+     "label": "Back",
+     "icon": "back",
+     "action": {
+      "type": "keys",
+      "keys": "Alt+Left",
+      "mac": "Mod+BracketLeft"
+     }
+    },
+    {
+     "label": "Find",
+     "icon": "search",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+F"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Photoshop",
+   "windows": "Photoshop.exe",
+   "mac": "Adobe Photoshop",
+   "items": [
+    {
+     "label": "Brush size",
+     "icon": "brush",
+     "action": {
+      "type": "dial",
+      "up": "BracketRight",
+      "down": "BracketLeft",
+      "press": "B"
+     }
+    },
+    {
+     "label": "Zoom",
+     "icon": "zoom",
+     "action": {
+      "type": "dial",
+      "up": "Mod+Equal",
+      "down": "Mod+Minus",
+      "press": "Mod+0"
+     }
+    },
+    {
+     "label": "Undo / redo",
+     "icon": "undo",
+     "action": {
+      "type": "dial",
+      "up": "Mod+Shift+Z",
+      "down": "Mod+Z"
+     }
+    },
+    {
+     "label": "Eraser",
+     "icon": "eraser",
+     "action": {
+      "type": "keys",
+      "keys": "E"
+     }
+    },
+    {
+     "label": "Transform",
+     "icon": "maximize",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+T"
+     }
+    },
+    {
+     "label": "Deselect",
+     "icon": "close",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+D"
+     }
+    },
+    {
+     "label": "New layer",
+     "icon": "windows",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+Shift+N"
+     }
+    },
+    {
+     "label": "Save",
+     "icon": "save",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+S"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Illustrator",
+   "windows": "Illustrator.exe",
+   "mac": "Adobe Illustrator",
+   "items": [
+    {
+     "label": "Select",
+     "icon": "pointer",
+     "action": {
+      "type": "keys",
+      "keys": "V"
+     }
+    },
+    {
+     "label": "Zoom",
+     "icon": "zoom",
+     "action": {
+      "type": "dial",
+      "up": "Mod+Equal",
+      "down": "Mod+Minus",
+      "press": "Mod+0"
+     }
+    },
+    {
+     "label": "Undo / redo",
+     "icon": "undo",
+     "action": {
+      "type": "dial",
+      "up": "Mod+Shift+Z",
+      "down": "Mod+Z"
+     }
+    },
+    {
+     "label": "Pen",
+     "icon": "pen",
+     "action": {
+      "type": "keys",
+      "keys": "P"
+     }
+    },
+    {
+     "label": "Text",
+     "icon": "type",
+     "action": {
+      "type": "keys",
+      "keys": "T"
+     }
+    },
+    {
+     "label": "Group",
+     "icon": "group",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+G"
+     }
+    },
+    {
+     "label": "Bring to front",
+     "icon": "windows",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+Shift+BracketRight"
+     }
+    },
+    {
+     "label": "Save",
+     "icon": "save",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+S"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Premiere Pro",
+   "windows": "Adobe Premiere Pro.exe",
+   "mac": "Adobe Premiere Pro",
+   "items": [
+    {
+     "label": "Play",
+     "icon": "play",
+     "action": {
+      "type": "keys",
+      "keys": "Space"
+     }
+    },
+    {
+     "label": "Frame by frame",
+     "icon": "film",
+     "action": {
+      "type": "dial",
+      "up": "Left",
+      "down": "Right"
+     }
+    },
+    {
+     "label": "Timeline zoom",
+     "icon": "zoom",
+     "action": {
+      "type": "dial",
+      "up": "Equal",
+      "down": "Minus"
+     }
+    },
+    {
+     "label": "Cut at playhead",
+     "icon": "cut",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+K"
+     }
+    },
+    {
+     "label": "Mark in",
+     "icon": "back",
+     "action": {
+      "type": "keys",
+      "keys": "I"
+     }
+    },
+    {
+     "label": "Mark out",
+     "icon": "next",
+     "action": {
+      "type": "keys",
+      "keys": "O"
+     }
+    },
+    {
+     "label": "Undo / redo",
+     "icon": "undo",
+     "action": {
+      "type": "dial",
+      "up": "Mod+Shift+Z",
+      "down": "Mod+Z"
+     }
+    },
+    {
+     "label": "Export",
+     "icon": "download",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+M"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Lightroom Classic",
+   "windows": "Lightroom.exe",
+   "mac": "Adobe Lightroom Classic",
+   "items": [
+    {
+     "label": "Browse photos",
+     "icon": "image",
+     "action": {
+      "type": "dial",
+      "up": "Left",
+      "down": "Right"
+     }
+    },
+    {
+     "label": "Develop",
+     "icon": "dial",
+     "action": {
+      "type": "keys",
+      "keys": "D"
+     }
+    },
+    {
+     "label": "Grid",
+     "icon": "windows",
+     "action": {
+      "type": "keys",
+      "keys": "G"
+     }
+    },
+    {
+     "label": "Pick",
+     "icon": "check",
+     "action": {
+      "type": "keys",
+      "keys": "P"
+     }
+    },
+    {
+     "label": "Reject",
+     "icon": "close",
+     "action": {
+      "type": "keys",
+      "keys": "X"
+     }
+    },
+    {
+     "label": "Before / after",
+     "icon": "refresh",
+     "action": {
+      "type": "keys",
+      "keys": "Backslash"
+     }
+    },
+    {
+     "label": "Copy settings",
+     "icon": "copy",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+Shift+C"
+     }
+    },
+    {
+     "label": "Paste settings",
+     "icon": "paste",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+Shift+V"
+     }
+    }
+   ]
+  },
+  {
+   "name": "DaVinci Resolve",
+   "windows": "Resolve.exe",
+   "mac": "DaVinci Resolve",
+   "items": [
+    {
+     "label": "Play",
+     "icon": "play",
+     "action": {
+      "type": "keys",
+      "keys": "Space"
+     }
+    },
+    {
+     "label": "Frame by frame",
+     "icon": "film",
+     "action": {
+      "type": "dial",
+      "up": "Left",
+      "down": "Right"
+     }
+    },
+    {
+     "label": "Blade",
+     "icon": "cut",
+     "action": {
+      "type": "keys",
+      "keys": "B"
+     }
+    },
+    {
+     "label": "Select",
+     "icon": "pointer",
+     "action": {
+      "type": "keys",
+      "keys": "A"
+     }
+    },
+    {
+     "label": "Mark in",
+     "icon": "back",
+     "action": {
+      "type": "keys",
+      "keys": "I"
+     }
+    },
+    {
+     "label": "Mark out",
+     "icon": "next",
+     "action": {
+      "type": "keys",
+      "keys": "O"
+     }
+    },
+    {
+     "label": "Undo / redo",
+     "icon": "undo",
+     "action": {
+      "type": "dial",
+      "up": "Mod+Shift+Z",
+      "down": "Mod+Z"
+     }
+    },
+    {
+     "label": "Save",
+     "icon": "save",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+S"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Final Cut Pro",
+   "mac": "Final Cut Pro",
+   "items": [
+    {
+     "label": "Play",
+     "icon": "play",
+     "action": {
+      "type": "keys",
+      "keys": "Space"
+     }
+    },
+    {
+     "label": "Frame by frame",
+     "icon": "film",
+     "action": {
+      "type": "dial",
+      "up": "Left",
+      "down": "Right"
+     }
+    },
+    {
+     "label": "Timeline zoom",
+     "icon": "zoom",
+     "action": {
+      "type": "dial",
+      "up": "Mod+Equal",
+      "down": "Mod+Minus",
+      "press": "Shift+Z"
+     }
+    },
+    {
+     "label": "Cut at playhead",
+     "icon": "cut",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+B"
+     }
+    },
+    {
+     "label": "Mark in",
+     "icon": "back",
+     "action": {
+      "type": "keys",
+      "keys": "I"
+     }
+    },
+    {
+     "label": "Mark out",
+     "icon": "next",
+     "action": {
+      "type": "keys",
+      "keys": "O"
+     }
+    },
+    {
+     "label": "Undo / redo",
+     "icon": "undo",
+     "action": {
+      "type": "dial",
+      "up": "Mod+Shift+Z",
+      "down": "Mod+Z"
+     }
+    },
+    {
+     "label": "Select",
+     "icon": "pointer",
+     "action": {
+      "type": "keys",
+      "keys": "A"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Figma",
+   "windows": "Figma.exe",
+   "mac": "Figma",
+   "items": [
+    {
+     "label": "Zoom",
+     "icon": "zoom",
+     "action": {
+      "type": "dial",
+      "up": "Mod+Equal",
+      "down": "Mod+Minus",
+      "press": "Shift+1"
+     }
+    },
+    {
+     "label": "Undo / redo",
+     "icon": "undo",
+     "action": {
+      "type": "dial",
+      "up": "Mod+Shift+Z",
+      "down": "Mod+Z"
+     }
+    },
+    {
+     "label": "Frame",
+     "icon": "crop",
+     "action": {
+      "type": "keys",
+      "keys": "F"
+     }
+    },
+    {
+     "label": "Text",
+     "icon": "type",
+     "action": {
+      "type": "keys",
+      "keys": "T"
+     }
+    },
+    {
+     "label": "Pen",
+     "icon": "pen",
+     "action": {
+      "type": "keys",
+      "keys": "P"
+     }
+    },
+    {
+     "label": "Auto layout",
+     "icon": "windows",
+     "action": {
+      "type": "keys",
+      "keys": "Shift+A"
+     }
+    },
+    {
+     "label": "Component",
+     "icon": "star",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+Alt+K"
+     }
+    },
+    {
+     "label": "Comment",
+     "icon": "chat",
+     "action": {
+      "type": "keys",
+      "keys": "C"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Word",
+   "windows": "WINWORD.EXE",
+   "mac": "Microsoft Word",
+   "items": [
+    {
+     "label": "Undo / redo",
+     "icon": "undo",
+     "action": {
+      "type": "dial",
+      "up": "Mod+Y",
+      "down": "Mod+Z",
+      "mac": {
+       "up": "Mod+Shift+Z",
+       "down": "Mod+Z"
+      }
+     }
+    },
+    {
+     "label": "Bold",
+     "icon": "bold",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+B"
+     }
+    },
+    {
+     "label": "Italic",
+     "icon": "italic",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+I"
+     }
+    },
+    {
+     "label": "Underline",
+     "icon": "underline",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+U"
+     }
+    },
+    {
+     "label": "Copy",
+     "icon": "copy",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+C"
+     }
+    },
+    {
+     "label": "Paste",
+     "icon": "paste",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+V"
+     }
+    },
+    {
+     "label": "Find",
+     "icon": "search",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+F"
+     }
+    },
+    {
+     "label": "Save",
+     "icon": "save",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+S"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Excel",
+   "windows": "EXCEL.EXE",
+   "mac": "Microsoft Excel",
+   "items": [
+    {
+     "label": "Switch sheets",
+     "icon": "files",
+     "action": {
+      "type": "dial",
+      "up": "Ctrl+PageUp",
+      "down": "Ctrl+PageDown",
+      "mac": {
+       "up": "Alt+Left",
+       "down": "Alt+Right"
+      }
+     }
+    },
+    {
+     "label": "Undo / redo",
+     "icon": "undo",
+     "action": {
+      "type": "dial",
+      "up": "Mod+Y",
+      "down": "Mod+Z",
+      "mac": {
+       "up": "Mod+Shift+Z",
+       "down": "Mod+Z"
+      }
+     }
+    },
+    {
+     "label": "Sum",
+     "icon": "sum",
+     "action": {
+      "type": "keys",
+      "keys": "Alt+Equal",
+      "mac": "Mod+Shift+T"
+     }
+    },
+    {
+     "label": "Filter",
+     "icon": "filter",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+Shift+L",
+      "mac": "Mod+Shift+F"
+     }
+    },
+    {
+     "label": "Copy",
+     "icon": "copy",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+C"
+     }
+    },
+    {
+     "label": "Paste",
+     "icon": "paste",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+V"
+     }
+    },
+    {
+     "label": "Find",
+     "icon": "search",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+F"
+     }
+    },
+    {
+     "label": "Save",
+     "icon": "save",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+S"
+     }
+    }
+   ]
+  },
+  {
+   "name": "PowerPoint",
+   "windows": "POWERPNT.EXE",
+   "mac": "Microsoft PowerPoint",
+   "items": [
+    {
+     "label": "Slides",
+     "icon": "files",
+     "action": {
+      "type": "dial",
+      "up": "PageUp",
+      "down": "PageDown"
+     }
+    },
+    {
+     "label": "Undo / redo",
+     "icon": "undo",
+     "action": {
+      "type": "dial",
+      "up": "Mod+Y",
+      "down": "Mod+Z",
+      "mac": {
+       "up": "Mod+Shift+Z",
+       "down": "Mod+Z"
+      }
+     }
+    },
+    {
+     "label": "Present",
+     "icon": "present",
+     "action": {
+      "type": "keys",
+      "keys": "F5",
+      "mac": "Mod+Shift+Enter"
+     }
+    },
+    {
+     "label": "Present from here",
+     "icon": "play",
+     "action": {
+      "type": "keys",
+      "keys": "Shift+F5",
+      "mac": "Mod+Enter"
+     }
+    },
+    {
+     "label": "New slide",
+     "icon": "plus",
+     "action": {
+      "type": "keys",
+      "keys": "Ctrl+M",
+      "mac": "Mod+Shift+N"
+     }
+    },
+    {
+     "label": "Duplicate",
+     "icon": "copy",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+D"
+     }
+    },
+    {
+     "label": "Group",
+     "icon": "group",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+G",
+      "mac": "Mod+Alt+G"
+     }
+    },
+    {
+     "label": "Save",
+     "icon": "save",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+S"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Slack",
+   "windows": "slack.exe",
+   "mac": "Slack",
+   "items": [
+    {
+     "label": "Channels",
+     "icon": "chat",
+     "action": {
+      "type": "dial",
+      "up": "Alt+Up",
+      "down": "Alt+Down"
+     }
+    },
+    {
+     "label": "Jump to",
+     "icon": "search",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+K"
+     }
+    },
+    {
+     "label": "Unreads",
+     "icon": "bell",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+Shift+A"
+     }
+    },
+    {
+     "label": "Threads",
+     "icon": "files",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+Shift+T"
+     }
+    },
+    {
+     "label": "Direct messages",
+     "icon": "mail",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+Shift+K"
+     }
+    },
+    {
+     "label": "Mute microphone",
+     "icon": "mic-off",
+     "action": {
+      "type": "mute-mic"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Notion",
+   "windows": "Notion.exe",
+   "mac": "Notion",
+   "items": [
+    {
+     "label": "Search",
+     "icon": "search",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+P"
+     }
+    },
+    {
+     "label": "New page",
+     "icon": "plus",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+N"
+     }
+    },
+    {
+     "label": "Undo / redo",
+     "icon": "undo",
+     "action": {
+      "type": "dial",
+      "up": "Mod+Shift+Z",
+      "down": "Mod+Z"
+     }
+    },
+    {
+     "label": "Dark mode",
+     "icon": "moon",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+Shift+L"
+     }
+    },
+    {
+     "label": "Comment",
+     "icon": "chat",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+Shift+M"
+     }
+    },
+    {
+     "label": "Back",
+     "icon": "back",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+BracketLeft"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Discord",
+   "windows": "Discord.exe",
+   "mac": "Discord",
+   "items": [
+    {
+     "label": "Mute",
+     "icon": "mic-off",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+Shift+M"
+     }
+    },
+    {
+     "label": "Deafen",
+     "icon": "headphones",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+Shift+D"
+     }
+    },
+    {
+     "label": "Channels",
+     "icon": "chat",
+     "action": {
+      "type": "dial",
+      "up": "Alt+Up",
+      "down": "Alt+Down"
+     }
+    },
+    {
+     "label": "Unread channels",
+     "icon": "bell",
+     "action": {
+      "type": "dial",
+      "up": "Alt+Shift+Up",
+      "down": "Alt+Shift+Down"
+     }
+    },
+    {
+     "label": "Jump to",
+     "icon": "search",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+K"
+     }
+    },
+    {
+     "label": "Volume",
+     "icon": "volume",
+     "action": {
+      "type": "volume",
+      "step": 2
+     }
+    }
+   ]
+  },
+  {
+   "name": "VS Code",
+   "windows": "Code.exe",
+   "mac": "Code",
+   "items": [
+    {
+     "label": "Command palette",
+     "icon": "zap",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+Shift+P"
+     }
+    },
+    {
+     "label": "Go to file",
+     "icon": "search",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+P"
+     }
+    },
+    {
+     "label": "Zoom",
+     "icon": "zoom",
+     "action": {
+      "type": "dial",
+      "up": "Mod+Equal",
+      "down": "Mod+Minus",
+      "press": "Mod+0"
+     }
+    },
+    {
+     "label": "Undo / redo",
+     "icon": "undo",
+     "action": {
+      "type": "dial",
+      "up": "Mod+Y",
+      "down": "Mod+Z",
+      "mac": {
+       "up": "Mod+Shift+Z",
+       "down": "Mod+Z"
+      }
+     }
+    },
+    {
+     "label": "Comment",
+     "icon": "code",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+Slash"
+     }
+    },
+    {
+     "label": "Format",
+     "icon": "check",
+     "action": {
+      "type": "keys",
+      "keys": "Shift+Alt+F"
+     }
+    },
+    {
+     "label": "Terminal",
+     "icon": "terminal",
+     "action": {
+      "type": "keys",
+      "keys": "Ctrl+Backquote"
+     }
+    },
+    {
+     "label": "Find everywhere",
+     "icon": "files",
+     "action": {
+      "type": "keys",
+      "keys": "Mod+Shift+F"
+     }
+    }
+   ]
+  }
+ ]
+}

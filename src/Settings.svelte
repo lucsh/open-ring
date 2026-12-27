@@ -2,9 +2,14 @@
   import { invoke } from "@tauri-apps/api/core";
   import Icon from "./lib/Icon.svelte";
   import { ICONS } from "./lib/icons";
+  import ActionFields from "./lib/ActionFields.svelte";
+  import { APP_RINGS, LIBRARY } from "./lib/library";
   import KeyInput from "./lib/KeyInput.svelte";
   import { BUBBLE, SIDE, offset } from "./lib/geometry";
-  import { MAX_ITEMS, addItems, addProfiles, usable, type Action, type Config, type Item } from "./lib/types";
+  import {
+    BUBBLE_TYPES, MAX_ITEMS, addItems, addProfiles, appKey, blank, usable,
+    type Action, type Config, type Item, type Profile,
+  } from "./lib/types";
 
   interface Status { config: Config; mac: boolean; autostart: boolean; problem: string | null }
   interface Import { name: string; config: Config; launches: string[] }
@@ -16,7 +21,8 @@
   let picking = $state<string[] | null>(null); // running apps, while choosing one to add
   let folders = $state<number[]>([]); // folders entered, outermost first
   let selected = $state(0);
-  let dragging = $state<number | null>(null);
+  let dragging = $state<number | Item | null>(null); // a bubble's position, or a library action
+  let tab = $state<"edit" | "library">("edit");
   let problem = $state("");
   let notice = $state("");
   let incoming = $state<Import | null>(null);
@@ -65,21 +71,6 @@
     return () => clearTimeout(timer);
   });
 
-  const TYPES: Record<Action["type"], string> = {
-    media: "Media control", volume: "Volume dial", mute: "Mute", keys: "Keyboard shortcut",
-    open: "Open app, file or website", folder: "Folder",
-  };
-  function blank(type: Action["type"]): Action {
-    switch (type) {
-      case "media": return { type, command: "play-pause" };
-      case "volume": return { type, step: 2 };
-      case "mute": return { type };
-      case "keys": return { type, keys: "Mod+C" };
-      case "open": return { type, windows: "https://example.com", mac: "https://example.com" };
-      case "folder": return { type, items: [{ label: "Play / Pause", icon: "play", action: blank("media") }] };
-    }
-  }
-
   function show(index: number) {
     profile = index;
     folders = [];
@@ -91,9 +82,31 @@
     if (!config) return;
     const name = app.replace(/\.exe$/i, "");
     // Starts as a copy of the main ring, so there's something to adjust.
-    const copy = { name, [mac ? "mac" : "windows"]: app, items: $state.snapshot(config.items) };
-    config.profiles = [...(config.profiles ?? []), copy];
+    addRing({ name, [mac ? "mac" : "windows"]: app, items: config.items });
+  }
+  function addRing(ring: Profile) {
+    if (!config) return;
+    config.profiles = [...(config.profiles ?? []), $state.snapshot(ring)];
     show(config.profiles.length - 1);
+  }
+  const key = $derived(mac ? "mac" : "windows");
+  const taken = (app?: string) => !!config?.profiles?.some((p) => appKey(p[key]) === appKey(app));
+  const ready = $derived(APP_RINGS.filter((r) => r[key] && !taken(r[key])));
+
+  /** Puts a library action on an existing bubble, or on a new one. */
+  function place(from: Item, at: number) {
+    const copy = $state.snapshot(from);
+    if (at < items.length) items[at] = copy;
+    else if (items.length < MAX_ITEMS) items.push(copy);
+    else return;
+    selected = Math.min(at, items.length - 1);
+  }
+  function drop(e: DragEvent, at: number) {
+    e.preventDefault();
+    if (typeof dragging === "number") {
+      if (at < items.length) move(dragging, at);
+    } else if (dragging) place(dragging, at);
+    dragging = null;
   }
   function removeApp() {
     config?.profiles?.splice(profile, 1);
@@ -183,15 +196,15 @@
             style:left="{SIDE / 2 + offset(i, items.length).x}px"
             style:top="{SIDE / 2 + offset(i, items.length).y}px"
             draggable="true"
-            ondragstart={() => { dragging = i; selected = i; }}
+            ondragstart={(e) => { e.dataTransfer?.setData("text/plain", it.label); dragging = i; selected = i; }}
             ondragover={(e) => e.preventDefault()}
-            ondrop={(e) => { e.preventDefault(); if (dragging !== null) move(dragging, i); dragging = null; }}
+            ondrop={(e) => drop(e, i)}
             onclick={() => (selected = i)}
           >
             <Icon name={it.icon} />
           </button>
         {/each}
-        <button type="button" class="add" onclick={add} disabled={items.length >= MAX_ITEMS}>+ Add</button>
+        <button type="button" class="add" onclick={add} ondragover={(e) => e.preventDefault()} ondrop={(e) => drop(e, items.length)} disabled={items.length >= MAX_ITEMS}>+ Add</button>
       </div>
       <p class="hint">Drag bubbles to rearrange them.</p>
 
@@ -212,6 +225,9 @@
           ? "Hold the key to keep the ring up. Click as often as you like, or let go on a bubble to use it."
           : "Tap the key to leave the ring open, or hold it and let go on a bubble."}
       </p>
+      <label class="row">Reverse dials
+        <input type="checkbox" bind:checked={config.reverse_dials} />
+      </label>
       <label class="row">Highlight <input type="color" bind:value={config.accent} /></label>
       <label class="row">Start at login
         <input type="checkbox" checked={autostart} onchange={(e) => setAutostart(e.currentTarget.checked)} />
@@ -226,7 +242,7 @@
         </ul>
         {#if incoming.launches.length}
           <div class="warning">
-            <strong>This ring can open these. Only import it if you trust them:</strong>
+            <strong>This ring can open or type these. Only import it if you trust them:</strong>
             <ul>{#each incoming.launches as l}<li>{l}</li>{/each}</ul>
           </div>
         {/if}
@@ -242,13 +258,40 @@
         {#if !merged}<p class="hint">Your ring is full. Remove a bubble to add these.</p>{/if}
       {:else if picking}
         <h2>Add a ring for an app</h2>
-        <p class="hint">Pick an app that's open now. Its ring starts as a copy of your main one.</p>
-        <div class="apps">
-          {#each picking as app}<button type="button" onclick={() => addApp(app)}>{app}</button>{/each}
+        {#if ready.length}
+          <h3>Ready-made rings</h3>
+          <div class="chips">
+            {#each ready as ring}<button type="button" onclick={() => addRing(ring)}>{ring.name}</button>{/each}
+          </div>
+        {/if}
+        <h3>Apps open now</h3>
+        <p class="hint">These start as a copy of your main ring.</p>
+        <div class="chips">
+          {#each picking.filter((a) => !taken(a)) as app}<button type="button" onclick={() => addApp(app)}>{app}</button>{/each}
         </div>
         <div class="buttons">
           <button type="button" onclick={() => (picking = null)}>Cancel</button>
         </div>
+      {:else}
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === "edit"} onclick={() => (tab = "edit")}>Edit bubble</button>
+          <button type="button" role="tab" aria-selected={tab === "library"} onclick={() => (tab = "library")}>Actions</button>
+        </div>
+      {#if tab === "library"}
+        <p class="hint">Drag an action onto a bubble, or click one to replace the selected bubble. Drop it on "+ Add" for a new bubble.</p>
+        {#each Object.entries(LIBRARY) as [group, actions]}
+          <h3>{group}</h3>
+          <div class="chips">
+            {#each actions as a}
+              <button
+                type="button"
+                draggable="true"
+                ondragstart={(e) => { e.dataTransfer?.setData("text/plain", a.label); dragging = a; }}
+                onclick={() => place(a, selected)}
+              ><Icon name={a.icon} size={16} /> {a.label}</button>
+            {/each}
+          </div>
+        {/each}
       {:else if item}
         {#if appRing && !folders.length}
           <details>
@@ -259,46 +302,18 @@
             <button type="button" class="danger" onclick={removeApp}>Remove this app's ring</button>
           </details>
         {/if}
-        <h2>Edit bubble</h2>
         <label>Name <input type="text" maxlength="40" bind:value={item.label} /></label>
         <label>Action
           <select value={item.action.type} onchange={(e) => item && (item.action = blank(e.currentTarget.value as Action["type"]))}>
-            {#each Object.entries(TYPES) as [type, name]}<option value={type}>{name}</option>{/each}
+            {#each Object.entries(BUBBLE_TYPES) as [type, name]}<option value={type}>{name}</option>{/each}
           </select>
         </label>
 
-        {#if item.action.type === "media"}
-          <label>Control
-            <select bind:value={item.action.command}>
-              <option value="play-pause">Play / pause</option>
-              <option value="next">Next track</option>
-              <option value="previous">Previous track</option>
-            </select>
-          </label>
-        {:else if item.action.type === "volume"}
-          <label>Change per scroll step (%) <input type="number" min="0.5" max="25" step="0.5" bind:value={item.action.step} /></label>
-          <p class="hint">Point at the bubble and scroll. Clicking it mutes.</p>
-        {:else if item.action.type === "keys"}
-          <div class="field">Shortcut
-            <KeyInput label="Shortcut" value={item.action.keys} {mac} onchange={(k) => item?.action.type === "keys" && (item.action.keys = k)} />
-          </div>
-          <label class="check">
-            <input type="checkbox" checked={item.action.mac !== undefined} onchange={(e) => item?.action.type === "keys" && (item.action.mac = e.currentTarget.checked ? item.action.keys : undefined)} />
-            Use a different shortcut on Mac
-          </label>
-          {#if item.action.mac !== undefined}
-            <label>Mac shortcut <input type="text" bind:value={item.action.mac} placeholder="Cmd+Shift+5" /></label>
-          {/if}
-          <p class="hint">Ctrl on Windows becomes ⌘ on Mac automatically.</p>
-        {:else if item.action.type === "open"}
-          <label>On Windows <input type="text" bind:value={item.action.windows} placeholder="notepad.exe, a file path or https://…" /></label>
-          <label>On Mac <input type="text" bind:value={item.action.mac} placeholder="Safari, /path/to/file or https://…" /></label>
-          <p class="hint">Leave one empty to grey this bubble out on that system.</p>
-        {:else if item.action.type === "folder"}
-          <button type="button" onclick={() => { folders = [...folders, selected]; selected = 0; }}>
-            Edit the {item.action.items.length} inside
-          </button>
-        {/if}
+        <ActionFields
+          bind:action={item.action}
+          {mac}
+          onfolder={() => { folders = [...folders, selected]; selected = 0; }}
+        />
 
         <div class="field">Icon
           <div class="icons">
@@ -317,6 +332,7 @@
           <button type="button" onclick={() => move(selected, selected + 1)}>Move forward</button>
           <button type="button" class="danger" disabled={items.length <= 1} onclick={remove}>Remove</button>
         </div>
+      {/if}
       {/if}
     </section>
 
@@ -337,8 +353,8 @@
     font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
   }
   :global(body) { margin: 0; background: light-dark(#f4f5f7, #1b1c20); }
-  :global(button, input, select) { font: inherit; }
-  :global(button, select, input[type="text"], input[type="number"]) {
+  :global(button, input, select, textarea) { font: inherit; }
+  :global(button, select, input[type="text"], input[type="number"], textarea) {
     padding: 6px 12px;
     border: 1px solid var(--line);
     border-radius: 7px;
@@ -353,10 +369,10 @@
   section { padding: 20px 24px; overflow-y: auto; }
   .preview { width: 360px; overflow-x: hidden; scrollbar-gutter: stable; border-right: 1px solid var(--line); }
   nav, .row { display: flex; justify-content: space-between; align-items: center; }
-  nav span, .hint { color: var(--muted); }
+  nav span, .editor :global(.hint), .hint { color: var(--muted); }
   .link { border: 0; background: none; padding: 0; font-weight: 600; }
   .link:disabled { opacity: 1; }
-  .hint { margin: 0; font-size: 13px; }
+  .editor :global(.hint), .hint { margin: 0; font-size: 13px; }
   .preview .hint { text-align: center; margin-bottom: 14px; }
   .preview .left { text-align: left; margin: 0 0 6px; }
   .row { padding: 7px 0; }
@@ -380,14 +396,18 @@
 
   .editor { display: flex; flex-direction: column; gap: 14px; }
   h2 { margin: 0; font-size: 17px; }
-  .editor label:not(.check), .field { display: grid; gap: 5px; }
+  .editor :global(label:not(.check)), .editor :global(.field) { display: grid; gap: 5px; }
   .preview select { min-width: 0; flex: 1; margin-right: 8px; }
-  .apps { display: grid; gap: 6px; }
-  .apps button { text-align: left; }
+  h3 { margin: 4px 0 -6px; font-size: 14px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { display: flex; gap: 6px; align-items: center; }
+  .tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--line); }
+  .tabs button { padding: 4px 0 8px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; font-weight: 600; color: var(--muted); }
+  .tabs [aria-selected="true"] { color: inherit; border-color: var(--accent); }
   details { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
   details[open] summary { margin-bottom: 10px; }
   details label { margin-bottom: 10px; }
-  .check { display: flex; gap: 8px; align-items: center; }
+  .editor :global(.check) { display: flex; gap: 8px; align-items: center; }
   .icons { display: grid; grid-template-columns: repeat(auto-fill, 36px); gap: 4px; }
   .icons button { display: grid; place-content: center; width: 36px; height: 36px; padding: 0; }
   .icons .selected { background: var(--accent); color: #101114; }

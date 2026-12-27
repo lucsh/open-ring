@@ -24,17 +24,23 @@ pub fn toggle_mute() -> Result<(), String> {
 
 #[cfg(windows)]
 pub use imp::{hide_overlay, make_overlay, show_overlay};
-pub use imp::{focused_app, focused_window, running_apps, modifiers_down, mouse_down, open, restore_focus};
+pub fn toggle_mic() -> Result<(), String> {
+    imp::set_mic_mute(!imp::mic_muted()?)
+}
+
+pub use imp::{focused_app, focused_window, running_apps, wheel_reversed, lock, modifiers_down, mouse_down, open, restore_focus};
 
 #[cfg(windows)]
 mod imp {
     use windows::core::{w, BOOL, HSTRING, PWSTR};
     use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
     use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
-    use windows::Win32::Media::Audio::{eMultimedia, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
+    use windows::Win32::Media::Audio::{eCapture, eMultimedia, eRender, EDataFlow, IMMDeviceEnumerator, MMDeviceEnumerator};
     use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
     use windows::Win32::UI::Input::KeyboardAndMouse::*;
     use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+    use windows::Win32::System::Shutdown::LockWorkStation;
     use windows::Win32::System::Threading::{
         OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     };
@@ -146,6 +152,23 @@ mod imp {
     pub fn modifiers_down() -> bool {
         [VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN].into_iter().any(down)
     }
+    /// Whether "down motion scrolls up" is on in Windows' mouse settings.
+    pub fn wheel_reversed() -> bool {
+        let mut value = 0u32;
+        let mut size = 4u32;
+        let status = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                w!("Control Panel\\Mouse"),
+                w!("ReverseMouseWheelDirection"),
+                RRF_RT_REG_DWORD,
+                None,
+                Some(&mut value as *mut u32 as *mut _),
+                Some(&mut size),
+            )
+        };
+        status.is_ok() && value == 1
+    }
     pub fn mouse_down() -> bool {
         [VK_LBUTTON, VK_RBUTTON].into_iter().any(down)
     }
@@ -164,16 +187,16 @@ mod imp {
 
     // Looked up on every use, so it follows changes of the default output device.
     // COM is already initialised on the main thread, where these run.
-    fn endpoint() -> Result<IAudioEndpointVolume, String> {
+    fn endpoint(flow: EDataFlow) -> Result<IAudioEndpointVolume, String> {
         unsafe {
             let devices: IMMDeviceEnumerator =
                 CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(|e| e.message())?;
-            let device = devices.GetDefaultAudioEndpoint(eRender, eMultimedia).map_err(|e| e.message())?;
+            let device = devices.GetDefaultAudioEndpoint(flow, eMultimedia).map_err(|e| e.message())?;
             device.Activate(CLSCTX_ALL, None).map_err(|e| e.message())
         }
     }
     pub fn volume() -> Result<(f32, bool), String> {
-        let v = endpoint()?;
+        let v = endpoint(eRender)?;
         unsafe {
             Ok((
                 v.GetMasterVolumeLevelScalar().map_err(|e| e.message())?,
@@ -182,10 +205,21 @@ mod imp {
         }
     }
     pub fn set_volume(level: f32) -> Result<(), String> {
-        unsafe { endpoint()?.SetMasterVolumeLevelScalar(level, std::ptr::null()).map_err(|e| e.message()) }
+        unsafe { endpoint(eRender)?.SetMasterVolumeLevelScalar(level, std::ptr::null()).map_err(|e| e.message()) }
     }
     pub fn set_mute(mute: bool) -> Result<(), String> {
-        unsafe { endpoint()?.SetMute(mute, std::ptr::null()).map_err(|e| e.message()) }
+        unsafe { endpoint(eRender)?.SetMute(mute, std::ptr::null()).map_err(|e| e.message()) }
+    }
+    pub fn mic_muted() -> Result<bool, String> {
+        unsafe { Ok(endpoint(eCapture)?.GetMute().map_err(|e| e.message())?.as_bool()) }
+    }
+    pub fn set_mic_mute(mute: bool) -> Result<(), String> {
+        unsafe { endpoint(eCapture)?.SetMute(mute, std::ptr::null()).map_err(|e| e.message()) }
+    }
+
+    /// Windows ignores a simulated Win+L, so this has its own call.
+    pub fn lock() -> Result<(), String> {
+        unsafe { LockWorkStation().map_err(|e| e.message()) }
     }
 
     pub fn open(target: &str) -> Result<(), String> {
@@ -225,6 +259,8 @@ mod imp {
     const SYSTEM: u32 = 1;
     const DEFAULT_OUTPUT: Address = Address { selector: code(b"dOut"), scope: code(b"glob"), element: 0 };
     const VOLUME: Address = Address { selector: code(b"vmvc"), scope: code(b"outp"), element: 0 };
+    const DEFAULT_INPUT: Address = Address { selector: code(b"dIn "), scope: code(b"glob"), element: 0 };
+    const MIC_MUTE: Address = Address { selector: code(b"mute"), scope: code(b"inpt"), element: 0 };
     const MUTE: Address = Address { selector: code(b"mute"), scope: code(b"outp"), element: 0 };
 
     // Every property used here is a plain 32-bit value.
@@ -256,10 +292,26 @@ mod imp {
     pub fn set_mute(mute: bool) -> Result<(), String> {
         set(output()?, &MUTE, mute as u32)
     }
+    pub fn mic_muted() -> Result<bool, String> {
+        let device: u32 = get(SYSTEM, &DEFAULT_INPUT)?;
+        Ok(get::<u32>(device, &MIC_MUTE).map_err(|_| "This microphone can't be muted by apps.")? != 0)
+    }
+    pub fn set_mic_mute(mute: bool) -> Result<(), String> {
+        let device: u32 = get(SYSTEM, &DEFAULT_INPUT)?;
+        set(device, &MIC_MUTE, mute as u32).map_err(|_| "This microphone can't be muted by apps.".into())
+    }
+
+    pub fn lock() -> Result<(), String> {
+        crate::keys::send(&crate::keys::parse_combo("Ctrl+Cmd+Q")?)
+    }
 
     pub fn modifiers_down() -> bool {
         // Shift, Control, Option, Command.
         unsafe { CGEventSourceFlagsState(0) & 0x1E_0000 != 0 }
+    }
+    /// WebKit reports natural scrolling on each wheel event, so the ring page handles it.
+    pub fn wheel_reversed() -> bool {
+        false
     }
     pub fn mouse_down() -> bool {
         unsafe { CGEventSourceButtonState(0, 0) || CGEventSourceButtonState(0, 1) }

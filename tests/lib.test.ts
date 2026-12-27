@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "vitest";
 import { hit, offset } from "../src/lib/geometry.ts";
 import { comboFrom, pretty } from "../src/lib/keys.ts";
+import { APP_RINGS, LIBRARY } from "../src/lib/library.ts";
 import { addItems, addProfiles, usable, type Item } from "../src/lib/types.ts";
 
 test("pointing at any bubble selects it", () => {
@@ -38,6 +40,9 @@ test("combos read naturally on each OS", () => {
   assert.equal(pretty("Mod+Shift+K", true), "⌘ ⇧ K");
 });
 
+const iconSource = readFileSync(new URL("../src/lib/icons.ts", import.meta.url), "utf8").split("ICONS:")[1];
+const iconNames = new Set([...iconSource.matchAll(/"?([\w-]+)"?: [A-Z]/g)].map((m) => m[1]));
+
 const mute = (label: string): Item => ({ label, icon: "mute", action: { type: "mute" } });
 
 test("imports fit directly, then as a folder, then not at all", () => {
@@ -62,4 +67,15 @@ test("launchers need a target for this OS", () => {
   const item: Item = { label: "a", icon: "app", action: { type: "open", windows: "calc.exe" } };
   assert.equal(usable(item, false), true);
   assert.equal(usable(item, true), false);
+});
+
+test("built-in rings are complete", () => {
+  const items = [...Object.values(LIBRARY).flat(), ...APP_RINGS.flatMap((r) => r.items)];
+  for (const { icon, label } of items) assert.ok(iconNames.has(icon), `${label} uses unknown icon ${icon}`);
+  for (const ring of APP_RINGS) assert.ok(ring.items.length <= 8, ring.name);
+  // The Rust tests read this copy to check every shortcut. Run with UPDATE=1 after editing library.ts.
+  const file = new URL("../src-tauri/tests-data/library.json", import.meta.url);
+  const text = JSON.stringify({ library: Object.values(LIBRARY).flat(), rings: APP_RINGS }, null, 1) + "\n";
+  if (process.env.UPDATE) writeFileSync(file, text);
+  assert.equal(readFileSync(file, "utf8"), text);
 });

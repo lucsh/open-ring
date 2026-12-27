@@ -7,7 +7,66 @@ export type Action =
   | { type: "mute" }
   | { type: "keys"; keys: string; mac?: string }
   | { type: "open"; windows?: string; mac?: string }
-  | { type: "folder"; items: Item[] };
+  | { type: "folder"; items: Item[] }
+  | ({ type: "dial"; mac?: DialKeys } & DialKeys)
+  | { type: "mute-mic" }
+  | { type: "lock" }
+  | { type: "text"; text: string }
+  | { type: "steps"; steps: Action[] }
+  | { type: "wait"; ms: number };
+
+export interface DialKeys {
+  up: string;
+  down: string;
+  press?: string;
+}
+
+/** What each step of a several-step action can be. */
+export const STEP_TYPES: Partial<Record<Action["type"], string>> = {
+  keys: "Keyboard shortcut",
+  text: "Type text",
+  open: "Open app, file or website",
+  wait: "Wait",
+  media: "Media control",
+  mute: "Mute sound",
+  "mute-mic": "Mute microphone",
+  lock: "Lock screen",
+};
+
+/** What a bubble can be. */
+export const BUBBLE_TYPES: Partial<Record<Action["type"], string>> = {
+  media: "Media control",
+  volume: "Volume dial",
+  dial: "Custom dial",
+  mute: "Mute sound",
+  "mute-mic": "Mute microphone",
+  keys: "Keyboard shortcut",
+  text: "Type text",
+  open: "Open app, file or website",
+  steps: "Several steps",
+  lock: "Lock screen",
+  folder: "Folder",
+};
+
+export function blank(type: Action["type"]): Action {
+  switch (type) {
+    case "media": return { type, command: "play-pause" };
+    case "volume": return { type, step: 2 };
+    case "keys": return { type, keys: "Mod+C" };
+    case "dial": return { type, up: "Mod+Equal", down: "Mod+Minus", press: "Mod+0" };
+    case "open": return { type, windows: "https://example.com", mac: "https://example.com" };
+    case "text": return { type, text: "Hello!" };
+    case "steps": return { type, steps: [blank("keys")] };
+    case "wait": return { type, ms: 500 };
+    case "folder": return { type, items: [{ label: "Play / Pause", icon: "play", action: blank("media") }] };
+    case "mute":
+    case "mute-mic":
+    case "lock": return { type };
+  }
+}
+
+/** Whether scrolling over this bubble does something. */
+export const isDial = (item?: Item) => item?.action.type === "volume" || item?.action.type === "dial";
 
 export interface Item {
   label: string;
@@ -21,6 +80,8 @@ export interface Config {
   accent: string;
   /** Show the ring only while the trigger is held. */
   hold: boolean;
+  /** Scrolling forward turns dials down instead of up. */
+  reverse_dials: boolean;
   items: Item[];
   /** Left out of the file when there are none. */
   profiles?: Profile[];
@@ -51,7 +112,9 @@ export function addItems(current: Item[], incoming: Item[], folderName: string):
   return null;
 }
 
-const appKey = (name?: string) => name?.trim().toLowerCase().replace(/\.exe$/, "") || undefined;
+/** Compares app names the way src-tauri/src/config.rs does. */
+export const appKey = (name?: string) =>
+  name?.trim().toLowerCase().replace(/\.exe$/, "").replace(/ 20\d\d$/, "") || undefined;
 
 /** Adds imported app rings, keeping yours where both have one for the same app. */
 export function addProfiles(current: Profile[], incoming: Profile[]): Profile[] {

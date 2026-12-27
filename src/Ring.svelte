@@ -5,21 +5,22 @@
   import X from "@lucide/svelte/icons/x";
   import Icon from "./lib/Icon.svelte";
   import { BUBBLE, SIDE, hit, offset } from "./lib/geometry";
-  import { usable, type Item } from "./lib/types";
+  import { isDial, usable, type Item } from "./lib/types";
 
   const HOLD_MS = 300;
   const mac = navigator.userAgent.includes("Mac");
 
-  interface Opened { accent: string; hold: boolean; items: Item[] }
+  interface Opened { accent: string; hold: boolean; flip_wheel: boolean; items: Item[] }
   let config = $state<Opened | null>(null);
   let path = $state<number[]>([]);
   let selected = $state(-1);
-  let volume = $state("");
+  let reading = $state(""); // shown under a dial's name
 
   // None of these are drawn.
   let start: { x: number; y: number } | null = null; // pointer position when this level appeared
   let armed = false; // the pointer has moved since then
   let holding = true; // the trigger is still down
+  let turned = 0; // part of a scroll step not yet acted on, for smooth trackpads
   let used = false; // something was clicked or scrolled, so releasing the trigger shouldn't also choose
 
   const items = $derived.by(() => {
@@ -50,10 +51,9 @@
     if (next >= 0 && !usable(items[next], mac)) next = -1;
     if (next === selected) return;
     selected = next;
-    if (items[next]?.action.type === "volume") {
-      volume = "";
-      invoke<string>("volume_text").then((t) => (volume = t));
-    }
+    turned = 0;
+    reading = items[next]?.action.type === "dial" ? "Scroll" : "";
+    if (items[next]?.action.type === "volume") invoke<string>("volume_text").then((t) => (reading = t));
   }
 
   function back() {
@@ -64,22 +64,35 @@
   async function choose() {
     if (!current) return back();
     if (current.action.type === "folder") enter([...path, selected]);
-    else if (current.action.type === "volume") volume = await invoke<string>("toggle_mute");
+    else if (current.action.type === "volume") reading = await invoke<string>("toggle_mute");
     else invoke("perform", { path: [...path, selected], stay: holding && !!config?.hold });
   }
 
   function wheel(e: WheelEvent) {
-    if (current?.action.type !== "volume") return;
+    if (!config || !isDial(current)) return;
     used = true;
-    const notches = Math.max(-3, Math.min(3, -e.deltaY / 100));
-    invoke<string>("step_volume", { percent: notches * current.action.step }).then((t) => (volume = t));
+    // Rolling the wheel away from you turns a dial up, whatever the system's scroll direction.
+    const natural = "webkitDirectionInvertedFromDevice" in e && !!e.webkitDirectionInvertedFromDevice;
+    const sign = config.flip_wheel !== (mac && natural) ? 1 : -1;
+    const notches = Math.max(-3, Math.min(3, (sign * e.deltaY) / 100));
+    if (current.action.type === "volume") {
+      invoke<string>("step_volume", { percent: notches * current.action.step }).then((t) => (reading = t));
+      return;
+    }
+    turned += notches;
+    const whole = Math.trunc(turned);
+    if (!whole) return;
+    turned -= whole;
+    invoke<boolean>("turn_dial", { path: [...path, selected], notches: whole })
+      .then((ok) => (reading = ok ? (whole > 0 ? "↑" : "↓") : "Let go of the key first"))
+      .catch((e) => (reading = String(e)));
   }
 
   function release({ pointer, held_ms }: { pointer: { x: number; y: number }; held_ms: number }) {
     if (!config || !holding) return;
     point(pointer.x, pointer.y);
     const hold = config.hold;
-    if (used || (hold && current?.action.type === "volume")) {
+    if (used || (hold && isDial(current))) {
       invoke("close_ring");
     } else if (current) {
       // Letting go on a folder opens it to click in, in either mode.
@@ -124,7 +137,7 @@
       <div class="hub">
         {#if current}
           <strong>{current.label}</strong>
-          {#if current.action.type === "volume"}<span>{volume}</span>{/if}
+          {#if reading}<span>{reading}</span>{/if}
         {:else if path.length}
           <ArrowLeft size={20} />
         {:else}
