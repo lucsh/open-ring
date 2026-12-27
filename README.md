@@ -46,3 +46,7 @@ One JSON file, the same format that Import and Export use:
 `~/Library/Application Support/dev.openring.desktop/config.json`.
 
 `Mod` in a shortcut means Ctrl on Windows and Cmd on macOS. See `src-tauri/src/default-config.json` for an example.
+
+## License
+
+[MIT](LICENSE)
