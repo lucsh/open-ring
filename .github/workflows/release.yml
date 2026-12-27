@@ -1,0 +1,67 @@
+name: Installers
+
+# Push a tag such as v0.2.0 to publish a release. Run it by hand to only build the installers.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest, target: x86_64-pc-windows-msvc, bundle: nsis, file: "nsis/*-setup.exe" }
+          - { name: mac, os: macos-latest, target: aarch64-apple-darwin, bundle: dmg, file: "dmg/*.dmg" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches the app version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::Tag is $GITHUB_REF_NAME but the app is $version"; exit 1; }
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: ${{ matrix.target }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: pnpm check && pnpm test && pnpm build
+      - run: cargo test --release --locked --target ${{ matrix.target }}
+        working-directory: src-tauri
+      - run: pnpm tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundle }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.file }}
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: installers
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" installers/* --title "Actions Ring $GITHUB_REF_NAME" --notes-file .github/release-notes.md --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}

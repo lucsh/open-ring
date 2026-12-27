@@ -11,6 +11,12 @@ Press a key and a ring of up to eight actions opens at the pointer. Tauri 2, Rus
 - Esc, right-click, the middle, or clicking elsewhere goes back or closes.
 - Settings are in the tray or menu bar icon.
 
+## Install
+
+Get the Windows or Mac installer from the [releases page](https://github.com/lucsh/actions-ring/releases). The notes there explain the security warnings.
+
+To publish a new version, change the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, commit, then push a matching tag such as `v0.2.0`.
+
 ## Build
 
 Needs Rust and Node 22. `corepack pnpm install` first.
