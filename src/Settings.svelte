@@ -11,11 +11,12 @@
     type Action, type Config, type Item, type Profile,
   } from "./lib/types";
 
-  interface Status { config: Config; mac: boolean; autostart: boolean; problem: string | null }
+  interface Status { config: Config; mac: boolean; can_press_keys: boolean; autostart: boolean; problem: string | null }
   interface Import { name: string; config: Config; launches: string[] }
 
   let config = $state<Config | null>(null);
   let mac = $state(false);
+  let allowed = $state(true); // whether macOS lets the app press keys
   let autostart = $state(false);
   let profile = $state(-1); // which app's ring is being edited, or -1 for the main one
   let picking = $state<string[] | null>(null); // running apps, while choosing one to add
@@ -47,8 +48,16 @@
     saved = JSON.stringify(s.config);
     config = s.config;
     mac = s.mac;
+    allowed = s.can_press_keys;
     autostart = s.autostart;
     problem = s.problem ?? "";
+  });
+
+  // Clears the permission notice once the user has allowed the app in System Settings.
+  $effect(() => {
+    if (allowed) return;
+    const timer = setInterval(async () => (allowed = await invoke<boolean>("can_press_keys")), 1000);
+    return () => clearInterval(timer);
   });
 
   // Saves shortly after the last edit.
@@ -169,6 +178,16 @@
 
 {#if config}
   <main style:--accent={config.accent}>
+    {#if !allowed}
+      <div class="permission" role="alert">
+        <p>
+          <strong>Let Open Ring press keys for you</strong><br />
+          Shortcuts, typed text and media buttons won't work until you turn on Open Ring under Accessibility in
+          System Settings. If it's already on, remove it from the list with the − button, then choose Allow again.
+        </p>
+        <button type="button" class="primary" onclick={() => attempt(() => invoke("ask_for_keyboard"))}>Allow…</button>
+      </div>
+    {/if}
     <section class="preview">
       <div class="row">
         <select aria-label="Ring to edit" value={profile} onchange={(e) => show(Number(e.currentTarget.value))}>
@@ -365,8 +384,10 @@
   :global(button:disabled) { opacity: 0.5; }
   :global(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-  main { display: grid; grid-template: 1fr auto / auto 1fr; height: 100vh; }
-  section { padding: 20px 24px; overflow-y: auto; }
+  main { display: grid; grid-template: auto minmax(0, 1fr) auto / auto 1fr; height: 100vh; }
+  .permission { grid-column: 1 / -1; display: flex; gap: 16px; align-items: center; padding: 12px 24px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .permission p { margin: 0 auto 0 0; }
+  section { grid-row: 2; padding: 20px 24px; overflow-y: auto; }
   .preview { width: 360px; overflow-x: hidden; scrollbar-gutter: stable; border-right: 1px solid var(--line); }
   nav, .row { display: flex; justify-content: space-between; align-items: center; }
   nav span, .editor :global(.hint), .hint { color: var(--muted); }
@@ -419,7 +440,7 @@
   .editor > ul li { display: flex; gap: 8px; align-items: center; }
   .warning { padding: 12px; border: 1px solid #d99a1c; border-radius: 8px; overflow-wrap: anywhere; }
 
-  footer { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; padding: 10px 24px; border-top: 1px solid var(--line); }
+  footer { grid-row: 3; grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; padding: 10px 24px; border-top: 1px solid var(--line); }
   footer p { margin: 0 auto 0 0; color: var(--muted); }
   footer .problem { color: light-dark(#b3261e, #ff8a80); }
 </style>

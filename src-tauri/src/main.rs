@@ -67,6 +67,8 @@ fn main() {
             ring::toggle_mute,
             ring::turn_dial,
             settings::get_status,
+            settings::can_press_keys,
+            settings::ask_for_keyboard,
             settings::save_config,
             settings::pause_trigger,
             settings::set_autostart,

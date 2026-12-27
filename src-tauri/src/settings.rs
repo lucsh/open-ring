@@ -59,6 +59,7 @@ pub fn set_trigger(app: &AppHandle, trigger: &str) -> Result<(), String> {
 pub struct Status {
     config: Config,
     mac: bool,
+    can_press_keys: bool,
     autostart: bool,
     problem: Option<String>,
 }
@@ -68,7 +69,23 @@ pub fn get_status(app: AppHandle) -> Status {
     let state = app.state::<AppState>();
     let config = state.config.lock().unwrap().clone();
     let problem = state.problem.lock().unwrap().take();
-    Status { config, mac: cfg!(target_os = "macos"), autostart: app.autolaunch().is_enabled().unwrap_or(false), problem }
+    Status {
+        config,
+        mac: cfg!(target_os = "macos"),
+        can_press_keys: platform::can_press_keys(),
+        autostart: app.autolaunch().is_enabled().unwrap_or(false),
+        problem,
+    }
+}
+
+#[tauri::command]
+pub fn can_press_keys() -> bool {
+    platform::can_press_keys()
+}
+
+#[tauri::command]
+pub fn ask_for_keyboard() -> Result<(), String> {
+    platform::ask_for_keyboard()
 }
 
 #[tauri::command]

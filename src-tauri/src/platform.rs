@@ -28,7 +28,9 @@ pub fn toggle_mic() -> Result<(), String> {
     imp::set_mic_mute(!imp::mic_muted()?)
 }
 
-pub use imp::{focused_app, focused_window, running_apps, wheel_reversed, lock, modifiers_down, mouse_down, open, restore_focus};
+#[cfg(target_os = "macos")]
+pub use imp::key_code;
+pub use imp::{ask_for_keyboard, can_press_keys, focused_app, focused_window, running_apps, wheel_reversed, lock, modifiers_down, mouse_down, open, restore_focus};
 
 #[cfg(windows)]
 mod imp {
@@ -146,6 +148,14 @@ mod imp {
         apps
     }
 
+    /// Only macOS asks the user before an app may press keys.
+    pub fn can_press_keys() -> bool {
+        true
+    }
+    pub fn ask_for_keyboard() -> Result<(), String> {
+        Ok(())
+    }
+
     fn down(key: VIRTUAL_KEY) -> bool {
         unsafe { GetAsyncKeyState(key.0 as i32) < 0 }
     }
@@ -232,6 +242,7 @@ mod imp {
 #[cfg(target_os = "macos")]
 mod imp {
     use objc2_app_kit::{NSApplicationActivationPolicy, NSWorkspace};
+    use objc2_foundation::{NSDictionary, NSNumber, NSString};
     use std::ffi::c_void;
     use std::process::Command;
 
@@ -239,6 +250,68 @@ mod imp {
     extern "C" {
         fn CGEventSourceFlagsState(state: i32) -> u64;
         fn CGEventSourceButtonState(state: i32, button: u32) -> bool;
+    }
+
+    #[link(name = "ApplicationServices", kind = "framework")]
+    extern "C" {
+        fn AXIsProcessTrusted() -> bool;
+        fn AXIsProcessTrustedWithOptions(options: *const c_void) -> bool;
+        static kAXTrustedCheckOptionPrompt: &'static NSString;
+    }
+
+    /// Whether the user has allowed this app under Accessibility, which pressing keys needs.
+    pub fn can_press_keys() -> bool {
+        unsafe { AXIsProcessTrusted() }
+    }
+    /// Has macOS add this app to its Accessibility list, then shows that list.
+    pub fn ask_for_keyboard() -> Result<(), String> {
+        let yes = NSNumber::new_bool(true);
+        let trusted = unsafe {
+            let options = NSDictionary::from_slices(&[kAXTrustedCheckOptionPrompt], &[&*yes]);
+            // NSDictionary and CFDictionary are the same object.
+            AXIsProcessTrustedWithOptions(&*options as *const _ as *const c_void)
+        };
+        if trusted {
+            return Ok(());
+        }
+        run_open(&["x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"])
+    }
+
+    #[link(name = "Carbon", kind = "framework")]
+    extern "C" {
+        fn TISCopyCurrentKeyboardLayoutInputSource() -> *const c_void;
+        fn TISGetInputSourceProperty(source: *const c_void, key: *const c_void) -> *const c_void;
+        static kTISPropertyUnicodeKeyLayoutData: *const c_void;
+        fn UCKeyTranslate(layout: *const u8, code: u16, action: u16, modifiers: u32, keyboard: u32, options: u32, dead: *mut u32, max: usize, length: *mut usize, text: *mut u16) -> i32;
+        fn LMGetKbdType() -> u8;
+        fn CFDataGetBytePtr(data: *const c_void) -> *const u8;
+        fn CFRelease(object: *const c_void);
+    }
+
+    /// The key outside the number pad that types `wanted` without Shift on the current layout.
+    /// Must run on the main thread.
+    pub fn key_code(wanted: char) -> Option<u32> {
+        const DISPLAY: u16 = 3;
+        const NO_DEAD_KEYS: u32 = 1;
+        unsafe {
+            let source = TISCopyCurrentKeyboardLayoutInputSource();
+            if source.is_null() {
+                return None;
+            }
+            let data = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData);
+            let found = (!data.is_null())
+                .then(|| {
+                    // Codes 65 to 92 are the number pad, apart from the volume keys and two on Japanese keyboards.
+                    (0..128u16).filter(|code| !(65..=92).contains(code)).find(|&code| {
+                        let (mut dead, mut length, mut text) = (0, 0, [0u16; 4]);
+                        let status = UCKeyTranslate(CFDataGetBytePtr(data), code, DISPLAY, 0, LMGetKbdType().into(), NO_DEAD_KEYS, &mut dead, text.len(), &mut length, text.as_mut_ptr());
+                        status == 0 && String::from_utf16_lossy(&text[..length.min(4)]).chars().eq([wanted])
+                    })
+                })
+                .flatten();
+            CFRelease(source);
+            found.map(u32::from)
+        }
     }
 
     #[repr(C)]
@@ -339,14 +412,12 @@ mod imp {
     pub fn restore_focus(_: isize) {}
 
     pub fn open(target: &str) -> Result<(), String> {
-        let mut command = Command::new("/usr/bin/open");
         // A URL or path is opened directly; anything else is an app name.
-        if target.contains("://") || target.starts_with('/') {
-            command.arg("--").arg(target);
-        } else {
-            command.arg("-a").arg(target);
-        }
-        let output = command.output().map_err(|e| e.to_string())?;
-        if output.status.success() { Ok(()) } else { Err(format!("macOS couldn't open \"{target}\".")) }
+        let direct = target.contains("://") || target.starts_with('/');
+        run_open(&[if direct { "--" } else { "-a" }, target]).map_err(|_| format!("macOS couldn't open \"{target}\"."))
+    }
+    fn run_open(args: &[&str]) -> Result<(), String> {
+        let output = Command::new("/usr/bin/open").args(args).output().map_err(|e| e.to_string())?;
+        if output.status.success() { Ok(()) } else { Err("macOS couldn't open System Settings.".into()) }
     }
 }

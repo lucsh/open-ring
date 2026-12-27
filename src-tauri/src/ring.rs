@@ -357,7 +357,7 @@ pub fn perform(app: AppHandle, path: Vec<usize>, stay: bool) {
     let Some(action) = config::find(&state.ring.lock().unwrap().items, &path).map(|i| i.action.clone()) else { return };
     if stay && matches!(action, Action::Media { .. } | Action::Mute | Action::MuteMic) {
         if let Err(e) = run(&action) {
-            crate::report(&app, &e);
+            fail(&app, &e);
         }
         return;
     }
@@ -377,13 +377,23 @@ pub fn perform(app: AppHandle, path: Vec<usize>, stay: bool) {
                 continue;
             }
             if let Err(e) = run_on_main(&app, step) {
-                crate::report(&app, &e);
+                fail(&app, &e);
                 return;
             }
             // Gives the app in front a moment to react before the next step.
             thread::sleep(Duration::from_millis(40));
         }
     });
+}
+
+/// Shows why an action didn't work. A missing permission is explained in the settings window.
+fn fail(app: &AppHandle, error: &str) {
+    if error == keys::NOT_ALLOWED {
+        close(app);
+        crate::settings::open(app);
+    } else {
+        crate::report(app, error);
+    }
 }
 
 /// Runs an action on the main thread and waits for its result.
@@ -409,7 +419,12 @@ pub fn turn_dial(app: AppHandle, path: Vec<usize>, notches: i32) -> Result<bool,
     let dial = for_this_os(dial, mac);
     let combo = keys::parse_combo(if notches > 0 { &dial.up } else { &dial.down })?;
     for _ in 0..notches.unsigned_abs().min(5) {
-        keys::send(&combo)?;
+        if let Err(e) = keys::send(&combo) {
+            if e == keys::NOT_ALLOWED {
+                fail(&app, &e);
+            }
+            return Err(e);
+        }
     }
     Ok(true)
 }

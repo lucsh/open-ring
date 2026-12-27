@@ -117,14 +117,15 @@ pub fn parse_trigger(text: &str) -> Result<Shortcut, String> {
     Ok(shortcut)
 }
 
+/// The error when macOS hasn't been told to let this app press keys.
+pub const NOT_ALLOWED: &str = "Open Ring isn't allowed to press keys yet.";
+
 fn keyboard() -> Result<Enigo, String> {
-    Enigo::new(&Settings::default()).map_err(|e| {
-        if cfg!(target_os = "macos") {
-            "Allow Open Ring under System Settings > Privacy & Security > Accessibility, then try again.".into()
-        } else {
-            e.to_string()
-        }
-    })
+    // The settings window explains the permission, so enigo mustn't ask for it as well.
+    if !crate::platform::can_press_keys() {
+        return Err(NOT_ALLOWED.into());
+    }
+    Enigo::new(&Settings::default()).map_err(|e| e.to_string())
 }
 
 /// Must run on the main thread: macOS looks up the keyboard layout there.
@@ -135,6 +136,19 @@ pub fn tap(key: Key) -> Result<(), String> {
 /// Must run on the main thread, like [`tap`].
 pub fn type_text(text: &str) -> Result<(), String> {
     keyboard()?.text(text).map_err(|e| e.to_string())
+}
+
+/// On macOS enigo picks the number pad's key for digits and symbols such as "/", which most
+/// shortcuts ignore, so this finds the ordinary key instead.
+fn main_row(key: Key) -> Key {
+    #[cfg(target_os = "macos")]
+    if let Key::Unicode(c) = key {
+        // The digit row has the same codes on every layout, even where digits need Shift.
+        const DIGITS: [u32; 10] = [29, 18, 19, 20, 21, 23, 22, 26, 28, 25];
+        let code = c.to_digit(10).map(|d| DIGITS[d as usize]).or_else(|| crate::platform::key_code(c));
+        return code.map_or(key, Key::Other);
+    }
+    key
 }
 
 /// Must run on the main thread, like [`tap`].
@@ -150,7 +164,7 @@ pub fn send(combo: &Combo) -> Result<(), String> {
         pressed.push(m);
     }
     if result.is_ok() {
-        result = kb.key(combo.key, Direction::Click);
+        result = kb.key(main_row(combo.key), Direction::Click);
     }
     for m in pressed.into_iter().rev() {
         let released = kb.key(m, Direction::Release);
@@ -171,6 +185,14 @@ mod tests {
         for bad in ["", "Mod+", "Mod", "A+B", "Banana"] {
             assert!(parse_combo(bad).is_err(), "{bad}");
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn digits_use_the_main_row() {
+        assert_eq!(main_row(Key::Unicode('5')), Key::Other(23));
+        assert_eq!(main_row(Key::Unicode('0')), Key::Other(29));
+        assert_eq!(main_row(Key::Space), Key::Space);
     }
 
     #[test]
