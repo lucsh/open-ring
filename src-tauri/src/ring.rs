@@ -11,6 +11,15 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 /// Must match SIDE in src/lib/geometry.ts.
 const SIDE: f64 = 360.0;
 
+/// Repeats of a held key arrive closer together than this.
+const REPEAT_GAP: Duration = Duration::from_secs(1);
+/// Presses shorter than this may be mouse software sending taps while a button is held...
+const SHORT_PRESS: Duration = Duration::from_millis(120);
+/// ...so in hold mode, wait this long for a second one before treating the key as released.
+const FIRST_TAP_GRACE: Duration = Duration::from_millis(500);
+/// Once presses are arriving steadily, the next one is due sooner.
+const REPEAT_GRACE: Duration = Duration::from_millis(120);
+
 /// Where the ring is, in desktop units: pixels on Windows, points on macOS.
 #[derive(Clone, Copy)]
 pub struct Place {
@@ -25,6 +34,12 @@ pub struct RingState {
     pub open: Option<(u64, Place, Instant)>,
     opened: u64,
     previous_focus: isize,
+    /// Whether the ring on show closes when the trigger is let go.
+    hold: bool,
+    /// When the trigger went down, until it is released.
+    down: Option<Instant>,
+    last_press: Option<Instant>,
+    presses: u64,
     /// The bubbles on show, which depend on the app in front.
     items: Vec<Item>,
 }
@@ -165,8 +180,21 @@ fn relative(app: &AppHandle, place: Place) -> Option<Pointer> {
 
 pub fn pressed(app: &AppHandle) {
     let state = app.state::<AppState>();
-    if state.ring.lock().unwrap().open.is_some() {
-        close(app);
+    let (was_open, hold) = {
+        let mut ring = state.ring.lock().unwrap();
+        let recent = ring.last_press.replace(Instant::now()).is_some_and(|t| t.elapsed() < REPEAT_GAP);
+        ring.presses += 1;
+        if ring.down.is_some() && recent {
+            return; // a repeat of the key being held
+        }
+        ring.down = Some(Instant::now());
+        (ring.open.is_some(), ring.hold)
+    };
+    if was_open {
+        // In hold mode this is the next tap from a held mouse button.
+        if !hold {
+            close(app);
+        }
         return;
     }
     let (Some(window), Some(place)) = (app.get_webview_window("ring"), place(app)) else { return };
@@ -185,6 +213,7 @@ pub fn pressed(app: &AppHandle) {
         ring.open = Some((ring.opened, place, Instant::now()));
         ring.previous_focus = platform::focused_window();
         ring.items = opened.items.clone();
+        ring.hold = opened.hold;
         ring.opened
     };
     let _ = app.emit_to("ring", "ring:open", opened);
@@ -247,6 +276,36 @@ fn track(app: AppHandle, id: u64, place: Place) {
 }
 
 pub fn released(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let (grace, presses) = {
+        let mut ring = state.ring.lock().unwrap();
+        // Repeats can each report the same release.
+        let Some(since) = ring.down.take() else { return };
+        let grace = if !ring.hold {
+            None
+        } else if since.elapsed() < SHORT_PRESS {
+            Some(FIRST_TAP_GRACE)
+        } else if ring.last_press.is_some_and(|t| t.elapsed() < SHORT_PRESS) {
+            Some(REPEAT_GRACE)
+        } else {
+            None
+        };
+        (grace, ring.presses)
+    };
+    let Some(grace) = grace else {
+        finish_release(app);
+        return;
+    };
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(grace);
+        if app.state::<AppState>().ring.lock().unwrap().presses == presses {
+            finish_release(&app);
+        }
+    });
+}
+
+fn finish_release(app: &AppHandle) {
     let Some((_, place, since)) = app.state::<AppState>().ring.lock().unwrap().open else { return };
     if let Some(pointer) = relative(app, place) {
         let held_ms = since.elapsed().as_millis() as u64;
