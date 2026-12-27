@@ -3,7 +3,7 @@
 version = 4
 
 [[package]]
-name = "actions-ring"
+name = "open-ring"
 version = "0.1.0"
 dependencies = [
  "enigo",

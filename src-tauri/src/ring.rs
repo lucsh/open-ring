@@ -80,7 +80,7 @@ mod panel {
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let window = WebviewWindowBuilder::new(app, "ring", WebviewUrl::App("ring.html".into()))
-        .title("Actions Ring Overlay")
+        .title("Open Ring Overlay")
         .inner_size(SIDE, SIDE)
         .decorations(false)
         .transparent(true)

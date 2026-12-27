@@ -14,7 +14,7 @@ pub fn open(app: &AppHandle) {
         return;
     }
     let built = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html".into()))
-        .title("Actions Ring")
+        .title("Open Ring")
         .inner_size(920.0, 820.0)
         .min_inner_size(780.0, 560.0)
         // Lets the page use ordinary HTML drag and drop for reordering on Windows.
@@ -103,7 +103,7 @@ pub fn pause_trigger(app: AppHandle, paused: bool) -> Result<(), String> {
 #[tauri::command]
 pub fn running_apps() -> Vec<String> {
     let mut apps = platform::running_apps();
-    apps.retain(|a| !a.to_lowercase().starts_with("actions-ring") && a != "Actions Ring");
+    apps.retain(|a| !a.to_lowercase().starts_with("open-ring") && a != "Open Ring");
     apps.sort_by_key(|a| a.to_lowercase());
     apps.dedup_by_key(|a| a.to_lowercase());
     apps
@@ -125,7 +125,7 @@ pub async fn export_config(app: AppHandle) -> Result<bool, String> {
         .file()
         .set_title("Export ring")
         .set_file_name("my-ring.json")
-        .add_filter("Actions Ring config", &["json"])
+        .add_filter("Open Ring config", &["json"])
         .blocking_save_file();
     let Some(path) = picked else { return Ok(false) };
     config.save(&path.into_path().map_err(|e| e.to_string())?)?;
@@ -146,7 +146,7 @@ pub async fn pick_import(app: AppHandle) -> Result<Option<Import>, String> {
         .dialog()
         .file()
         .set_title("Import ring")
-        .add_filter("Actions Ring config", &["json"])
+        .add_filter("Open Ring config", &["json"])
         .blocking_pick_file();
     let Some(path) = picked else { return Ok(None) };
     let path = path.into_path().map_err(|e| e.to_string())?;

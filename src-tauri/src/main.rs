@@ -28,7 +28,7 @@ pub struct AppState {
 }
 
 pub fn report(app: &AppHandle, message: &str) {
-    app.dialog().message(message).title("Actions Ring").kind(MessageDialogKind::Error).show(|_| {});
+    app.dialog().message(message).title("Open Ring").kind(MessageDialogKind::Error).show(|_| {});
 }
 
 /// Loads the config, keeping a copy of one that can't be read instead of overwriting it.
@@ -100,7 +100,7 @@ fn main() {
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().expect("bundled icon").clone())
-                .tooltip("Actions Ring")
+                .tooltip("Open Ring")
                 .menu(&Menu::with_items(app, &[&open, &quit])?)
                 .show_menu_on_left_click(cfg!(target_os = "macos"))
                 .on_menu_event(|app, event| match event.id().as_ref() {
@@ -124,7 +124,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while starting Actions Ring")
+        .expect("error while starting Open Ring")
         .run(|_, event| {
             // Closing the settings window leaves the ring running.
             if let RunEvent::ExitRequested { code: None, api, .. } = event {

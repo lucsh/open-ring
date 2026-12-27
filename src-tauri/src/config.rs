@@ -126,10 +126,10 @@ impl Config {
         struct Header {
             version: u32,
         }
-        let bad = |e: serde_json::Error| format!("Not a valid Actions Ring config: {e}");
+        let bad = |e: serde_json::Error| format!("Not a valid Open Ring config: {e}");
         let header: Header = serde_json::from_str(text).map_err(bad)?;
         if header.version > VERSION {
-            return Err("This config was made by a newer version of Actions Ring.".into());
+            return Err("This config was made by a newer version of Open Ring.".into());
         }
         let config: Config = serde_json::from_str(text).map_err(bad)?;
         config.validate()?;

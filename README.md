@@ -1,4 +1,4 @@
-# Actions Ring
+# Open Ring
 
 Press a key and a ring of up to eight actions opens at your pointer. For Windows and macOS.
 
@@ -21,7 +21,7 @@ Press a key and a ring of up to eight actions opens at your pointer. For Windows
 
 ## Install
 
-Get the Windows or Mac installer from the [releases page](https://github.com/lucsh/actions-ring/releases). The notes there explain the security warnings.
+Get the Windows or Mac installer from the [releases page](https://github.com/lucsh/open-ring/releases). The notes there explain the security warnings.
 
 To publish a new version, change the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, commit, then push a matching tag such as `v0.2.0`.
 
@@ -33,7 +33,7 @@ Needs Rust and Node 22. `corepack pnpm install` first.
 
 | | |
 |---|---|
-| Windows, from WSL | `corepack pnpm build:windows` (needs `mingw-w64` and the `x86_64-pc-windows-gnu` Rust target). Ship `actions-ring.exe` and `WebView2Loader.dll` together. |
+| Windows, from WSL | `corepack pnpm build:windows` (needs `mingw-w64` and the `x86_64-pc-windows-gnu` Rust target). Ship `open-ring.exe` and `WebView2Loader.dll` together. |
 | macOS, on a Mac | `corepack pnpm build:mac` (needs the Xcode command line tools). |
 | Checks | `corepack pnpm check` and `corepack pnpm test`. After editing `src/lib/library.ts`, run the tests once with `UPDATE=1`. |
 
@@ -42,7 +42,7 @@ On macOS, sending keys needs permission under Privacy & Security > Accessibility
 ## Config
 
 One JSON file, the same format that Import and Export use:
-`%APPDATA%\dev.actionsring.desktop\config.json` or
-`~/Library/Application Support/dev.actionsring.desktop/config.json`.
+`%APPDATA%\dev.openring.desktop\config.json` or
+`~/Library/Application Support/dev.openring.desktop/config.json`.
 
 `Mod` in a shortcut means Ctrl on Windows and Cmd on macOS. See `src-tauri/src/default-config.json` for an example.

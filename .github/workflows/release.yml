@@ -62,6 +62,6 @@ jobs:
         with:
           path: installers
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" installers/* --title "Actions Ring $GITHUB_REF_NAME" --notes-file .github/release-notes.md --verify-tag
+      - run: gh release create "$GITHUB_REF_NAME" installers/* --title "Open Ring $GITHUB_REF_NAME" --notes-file .github/release-notes.md --verify-tag
         env:
           GH_TOKEN: ${{ github.token }}

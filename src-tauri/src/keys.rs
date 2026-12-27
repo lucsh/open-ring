@@ -120,7 +120,7 @@ pub fn parse_trigger(text: &str) -> Result<Shortcut, String> {
 fn keyboard() -> Result<Enigo, String> {
     Enigo::new(&Settings::default()).map_err(|e| {
         if cfg!(target_os = "macos") {
-            "Allow Actions Ring under System Settings > Privacy & Security > Accessibility, then try again.".into()
+            "Allow Open Ring under System Settings > Privacy & Security > Accessibility, then try again.".into()
         } else {
             e.to_string()
         }

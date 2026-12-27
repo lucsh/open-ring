@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Actions Ring",
+  "productName": "Open Ring",
   "version": "0.1.0",
-  "identifier": "dev.actionsring.desktop",
+  "identifier": "dev.openring.desktop",
   "build": {
     "beforeDevCommand": "corepack pnpm dev",
     "beforeBuildCommand": "corepack pnpm build",
