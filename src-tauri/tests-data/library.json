@@ -1511,7 +1511,7 @@
      }
     },
     {
-     "label": "Find everywhere",
+     "label": "Find in files",
      "icon": "files",
      "action": {
       "type": "keys",

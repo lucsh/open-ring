@@ -15,7 +15,7 @@ pub fn open(app: &AppHandle) {
     }
     let built = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html".into()))
         .title("Actions Ring")
-        .inner_size(920.0, 760.0)
+        .inner_size(920.0, 820.0)
         .min_inner_size(780.0, 560.0)
         // Lets the page use ordinary HTML drag and drop for reordering on Windows.
         .disable_drag_drop_handler()

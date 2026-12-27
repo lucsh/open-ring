@@ -191,6 +191,7 @@
     padding: 8px;
     text-align: center;
     overflow-wrap: anywhere;
+    hyphens: auto;
   }
   .hub strong { font-weight: 600; }
   .bubble {

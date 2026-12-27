@@ -257,7 +257,7 @@ export const APP_RINGS: Profile[] = [
       keys("Comment", "code", "Mod+Slash"),
       keys("Format", "check", "Shift+Alt+F"),
       keys("Terminal", "terminal", "Ctrl+Backquote"),
-      keys("Find everywhere", "files", "Mod+Shift+F"),
+      keys("Find in files", "files", "Mod+Shift+F"),
     ],
   },
 ];

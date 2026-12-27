@@ -1,6 +1,10 @@
 # Actions Ring
 
-Press a key and a ring of up to eight actions opens at the pointer. Tauri 2, Rust and Svelte, for Windows and macOS.
+Press a key and a ring of up to eight actions opens at your pointer. For Windows and macOS.
+
+![Three rings: one for media, one for Photoshop and one for VS Code](docs/hero.png)
+
+## What it does
 
 - **Tap** the key, then click a bubble. Or **hold** it, point, and let go.
 - Turn on **Only show while held** to keep the ring up exactly as long as the key is down. Media bubbles can then be clicked repeatedly.
@@ -9,7 +13,11 @@ Press a key and a ring of up to eight actions opens at the pointer. Tauri 2, Rus
 - Several steps: shortcuts, typed text, apps and waits, run in order from one click.
 - Drag ready-made actions onto the ring, or start from a ready-made ring for apps such as Photoshop, Excel or VS Code.
 - Esc, right-click, the middle, or clicking elsewhere goes back or closes.
-- Settings are in the tray or menu bar icon.
+- Settings are in the tray or menu bar icon, where you can also import and export your setup to share it.
+
+| Drag actions onto your ring | Run several steps from one click |
+|---|---|
+| ![Settings with the list of ready-made actions](docs/settings.png) | ![A bubble that opens a website, waits, then plays music](docs/steps.png) |
 
 ## Install
 
@@ -18,6 +26,8 @@ Get the Windows or Mac installer from the [releases page](https://github.com/luc
 To publish a new version, change the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, commit, then push a matching tag such as `v0.2.0`.
 
 ## Build
+
+Built with Tauri 2, Rust and Svelte.
 
 Needs Rust and Node 22. `corepack pnpm install` first.
 
