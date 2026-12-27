@@ -4,7 +4,7 @@
   import { ICONS } from "./lib/icons";
   import KeyInput from "./lib/KeyInput.svelte";
   import { BUBBLE, SIDE, offset } from "./lib/geometry";
-  import { MAX_ITEMS, addItems, usable, type Action, type Config, type Item } from "./lib/types";
+  import { MAX_ITEMS, addItems, addProfiles, usable, type Action, type Config, type Item } from "./lib/types";
 
   interface Status { config: Config; mac: boolean; autostart: boolean; problem: string | null }
   interface Import { name: string; config: Config; launches: string[] }
@@ -12,6 +12,8 @@
   let config = $state<Config | null>(null);
   let mac = $state(false);
   let autostart = $state(false);
+  let profile = $state(-1); // which app's ring is being edited, or -1 for the main one
+  let picking = $state<string[] | null>(null); // running apps, while choosing one to add
   let folders = $state<number[]>([]); // folders entered, outermost first
   let selected = $state(0);
   let dragging = $state<number | null>(null);
@@ -21,8 +23,9 @@
   let takeTrigger = $state(false);
   let saved = ""; // what the backend has, as JSON
 
+  const appRing = $derived(config?.profiles?.[profile]);
   const items = $derived.by(() => {
-    let list: Item[] = config?.items ?? [];
+    let list: Item[] = appRing?.items ?? config?.items ?? [];
     for (const i of folders) {
       const action = list[i]?.action;
       if (action?.type === "folder") list = action.items;
@@ -77,6 +80,26 @@
     }
   }
 
+  function show(index: number) {
+    profile = index;
+    folders = [];
+    selected = 0;
+    picking = null;
+  }
+  const pickApp = () => attempt(async () => (picking = await invoke<string[]>("running_apps")));
+  function addApp(app: string) {
+    if (!config) return;
+    const name = app.replace(/\.exe$/i, "");
+    // Starts as a copy of the main ring, so there's something to adjust.
+    const copy = { name, [mac ? "mac" : "windows"]: app, items: $state.snapshot(config.items) };
+    config.profiles = [...(config.profiles ?? []), copy];
+    show(config.profiles.length - 1);
+  }
+  function removeApp() {
+    config?.profiles?.splice(profile, 1);
+    show(-1);
+  }
+
   function add() {
     items.push({ label: "New", icon: "star", action: blank("media") });
     selected = items.length - 1;
@@ -113,11 +136,14 @@
     const from = incoming.config;
     if (mode === "replace") {
       config.items = from.items;
+      config.profiles = from.profiles ?? [];
       config.accent = from.accent;
-    } else if (merged) config.items = merged;
+    } else if (merged) {
+      config.items = merged;
+      config.profiles = addProfiles(config.profiles ?? [], from.profiles ?? []);
+    }
     if (takeTrigger) config.trigger = from.trigger;
-    folders = [];
-    selected = 0;
+    show(-1);
     notice = `Imported ${incoming.name}.`;
     incoming = null;
   }
@@ -131,9 +157,16 @@
 {#if config}
   <main style:--accent={config.accent}>
     <section class="preview">
+      <div class="row">
+        <select aria-label="Ring to edit" value={profile} onchange={(e) => show(Number(e.currentTarget.value))}>
+          <option value={-1}>All other apps</option>
+          {#each config.profiles ?? [] as p, i}<option value={i}>{p.name || "Unnamed app"}</option>{/each}
+        </select>
+        <button type="button" onclick={pickApp}>+ Add app</button>
+      </div>
       <nav>
         <button type="button" class="link" disabled={!folders.length} onclick={() => { selected = folders.at(-1) ?? 0; folders = folders.slice(0, -1); }}>
-          {folders.length ? "← Back to the ring" : "Your ring"}
+          {folders.length ? "← Back to the ring" : appRing ? `Ring in ${appRing.name}` : "Your ring"}
         </button>
         <span>{items.length} of {MAX_ITEMS}</span>
       </nav>
@@ -171,6 +204,14 @@
           onchange={(k) => config && (config.trigger = k)}
         />
       </label>
+      <label class="row">Only show while held
+        <input type="checkbox" bind:checked={config.hold} />
+      </label>
+      <p class="hint left">
+        {config.hold
+          ? "Hold the key to keep the ring up. Click as often as you like, or let go on a bubble to use it."
+          : "Tap the key to leave the ring open, or hold it and let go on a bubble."}
+      </p>
       <label class="row">Highlight <input type="color" bind:value={config.accent} /></label>
       <label class="row">Start at login
         <input type="checkbox" checked={autostart} onchange={(e) => setAutostart(e.currentTarget.checked)} />
@@ -189,6 +230,9 @@
             <ul>{#each incoming.launches as l}<li>{l}</li>{/each}</ul>
           </div>
         {/if}
+        {#if incoming.config.profiles?.length}
+          <p>Also has rings for {incoming.config.profiles.map((p) => p.name).join(", ")}.</p>
+        {/if}
         <label class="check"><input type="checkbox" bind:checked={takeTrigger} /> Also use its key ({incoming.config.trigger})</label>
         <div class="buttons">
           <button type="button" class="primary" onclick={() => applyImport("replace")}>Replace my ring</button>
@@ -196,7 +240,25 @@
           <button type="button" onclick={() => (incoming = null)}>Cancel</button>
         </div>
         {#if !merged}<p class="hint">Your ring is full. Remove a bubble to add these.</p>{/if}
+      {:else if picking}
+        <h2>Add a ring for an app</h2>
+        <p class="hint">Pick an app that's open now. Its ring starts as a copy of your main one.</p>
+        <div class="apps">
+          {#each picking as app}<button type="button" onclick={() => addApp(app)}>{app}</button>{/each}
+        </div>
+        <div class="buttons">
+          <button type="button" onclick={() => (picking = null)}>Cancel</button>
+        </div>
       {:else if item}
+        {#if appRing && !folders.length}
+          <details>
+            <summary>App settings for {appRing.name}</summary>
+            <label>Name <input type="text" maxlength="40" bind:value={appRing.name} /></label>
+            <label>Windows program <input type="text" bind:value={appRing.windows} placeholder="Photoshop.exe" /></label>
+            <label>Mac app name <input type="text" bind:value={appRing.mac} placeholder="Adobe Photoshop" /></label>
+            <button type="button" class="danger" onclick={removeApp}>Remove this app's ring</button>
+          </details>
+        {/if}
         <h2>Edit bubble</h2>
         <label>Name <input type="text" maxlength="40" bind:value={item.label} /></label>
         <label>Action
@@ -289,13 +351,14 @@
 
   main { display: grid; grid-template: 1fr auto / auto 1fr; height: 100vh; }
   section { padding: 20px 24px; overflow-y: auto; }
-  .preview { width: 360px; border-right: 1px solid var(--line); }
+  .preview { width: 360px; overflow-x: hidden; scrollbar-gutter: stable; border-right: 1px solid var(--line); }
   nav, .row { display: flex; justify-content: space-between; align-items: center; }
   nav span, .hint { color: var(--muted); }
   .link { border: 0; background: none; padding: 0; font-weight: 600; }
   .link:disabled { opacity: 1; }
   .hint { margin: 0; font-size: 13px; }
   .preview .hint { text-align: center; margin-bottom: 14px; }
+  .preview .left { text-align: left; margin: 0 0 6px; }
   .row { padding: 7px 0; }
 
   .ring { position: relative; }
@@ -318,6 +381,12 @@
   .editor { display: flex; flex-direction: column; gap: 14px; }
   h2 { margin: 0; font-size: 17px; }
   .editor label:not(.check), .field { display: grid; gap: 5px; }
+  .preview select { min-width: 0; flex: 1; margin-right: 8px; }
+  .apps { display: grid; gap: 6px; }
+  .apps button { text-align: left; }
+  details { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+  details[open] summary { margin-bottom: 10px; }
+  details label { margin-bottom: 10px; }
   .check { display: flex; gap: 8px; align-items: center; }
   .icons { display: grid; grid-template-columns: repeat(auto-fill, 36px); gap: 4px; }
   .icons button { display: grid; place-content: center; width: 36px; height: 36px; padding: 0; }

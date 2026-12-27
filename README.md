@@ -3,6 +3,8 @@
 Press a key and a ring of up to eight actions opens at the pointer. Tauri 2, Rust and Svelte, for Windows and macOS.
 
 - **Tap** the key, then click a bubble. Or **hold** it, point, and let go.
+- Turn on **Only show while held** to keep the ring up exactly as long as the key is down. Media bubbles can then be clicked repeatedly.
+- Give any app its own ring with **+ Add app**; it is used automatically while that app is in front.
 - Scroll over a volume bubble to change the volume; click it to mute.
 - Esc, right-click, the middle, or clicking elsewhere goes back or closes.
 - Settings are in the tray or menu bar icon.

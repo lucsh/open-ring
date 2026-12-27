@@ -22,18 +22,123 @@ pub fn toggle_mute() -> Result<(), String> {
     imp::set_mute(!muted)
 }
 
-pub use imp::{focused_window, modifiers_down, mouse_down, open, restore_focus};
+#[cfg(windows)]
+pub use imp::{hide_overlay, make_overlay, show_overlay};
+pub use imp::{focused_app, focused_window, running_apps, modifiers_down, mouse_down, open, restore_focus};
 
 #[cfg(windows)]
 mod imp {
-    use windows::core::{w, HSTRING};
-    use windows::Win32::Foundation::HWND;
+    use windows::core::{w, BOOL, HSTRING, PWSTR};
+    use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
     use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
     use windows::Win32::Media::Audio::{eMultimedia, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
     use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
     use windows::Win32::UI::Input::KeyboardAndMouse::*;
     use windows::Win32::UI::Shell::ShellExecuteW;
-    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow, SW_SHOWNORMAL};
+    use windows::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::*;
+
+    /// Turns a window into a bare overlay: no title bar, and so no shadow, border or rounded
+    /// corners from Windows, and no taskbar or Alt+Tab entry.
+    ///
+    /// Tauri puts its own styles back whenever it shows or hides a window, so an overlay must
+    /// only be shown and hidden with the two functions below.
+    pub fn make_overlay(window: HWND) {
+        unsafe {
+            let style = GetWindowLongPtrW(window, GWL_STYLE) as u32;
+            let style = (style & !(WS_OVERLAPPEDWINDOW.0)) | WS_POPUP.0;
+            SetWindowLongPtrW(window, GWL_STYLE, style as isize);
+            let extended = GetWindowLongPtrW(window, GWL_EXSTYLE) as u32;
+            let extended = (extended & !(WS_EX_APPWINDOW.0 | WS_EX_WINDOWEDGE.0)) | WS_EX_TOOLWINDOW.0;
+            SetWindowLongPtrW(window, GWL_EXSTYLE, extended as isize);
+            let keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+            let _ = SetWindowPos(window, None, 0, 0, 0, 0, keep | SWP_FRAMECHANGED);
+        }
+    }
+
+    pub fn show_overlay(window: HWND, x: i32, y: i32, side: i32) {
+        unsafe {
+            // Moving first lets the window adopt the new display's scale before it is sized.
+            let _ = SetWindowPos(window, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            let _ = SetWindowPos(window, Some(HWND_TOPMOST), x, y, side, side, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        }
+    }
+
+    pub fn hide_overlay(window: HWND) {
+        let keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+        unsafe {
+            let _ = SetWindowPos(window, None, 0, 0, 0, 0, keep | SWP_HIDEWINDOW);
+        }
+    }
+
+    fn process_of(window: HWND) -> u32 {
+        let mut id = 0;
+        unsafe { GetWindowThreadProcessId(window, Some(&mut id)) };
+        id
+    }
+
+    /// File name of the program that owns a window, e.g. "chrome.exe".
+    fn program(window: HWND) -> Option<String> {
+        let name = program_name(process_of(window))?;
+        if !name.eq_ignore_ascii_case("ApplicationFrameHost.exe") {
+            return Some(name);
+        }
+        // Store apps sit inside a shared host window; the app itself owns a child window.
+        unsafe extern "system" fn visit(child: HWND, out: LPARAM) -> BOOL {
+            let (host, found) = unsafe { &mut *(out.0 as *mut (u32, u32)) };
+            let id = process_of(child);
+            if id != *host {
+                *found = id;
+            }
+            BOOL::from(id == *host)
+        }
+        let mut search = (process_of(window), 0u32);
+        unsafe {
+            let _ = EnumChildWindows(Some(window), Some(visit), LPARAM(&mut search as *mut _ as isize));
+        }
+        program_name(search.1)
+    }
+
+    fn program_name(process: u32) -> Option<String> {
+        if process == 0 {
+            return None;
+        }
+        let mut buffer = [0u16; 1024];
+        let mut length = buffer.len() as u32;
+        unsafe {
+            let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).ok()?;
+            let read = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut length);
+            let _ = CloseHandle(handle);
+            read.ok()?;
+        }
+        let path = String::from_utf16_lossy(&buffer[..length as usize]);
+        path.rsplit('\\').next().map(str::to_string)
+    }
+
+    pub fn focused_app() -> Option<String> {
+        program(unsafe { GetForegroundWindow() })
+    }
+
+    /// Programs with an ordinary window open.
+    pub fn running_apps() -> Vec<String> {
+        unsafe extern "system" fn visit(window: HWND, out: LPARAM) -> BOOL {
+            unsafe {
+                let tool = GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 != 0;
+                if IsWindowVisible(window).as_bool() && !tool && GetWindowTextLengthW(window) > 0 {
+                    let apps = &mut *(out.0 as *mut Vec<String>);
+                    apps.extend(program(window));
+                }
+            }
+            BOOL::from(true)
+        }
+        let mut apps: Vec<String> = Vec::new();
+        unsafe {
+            let _ = EnumWindows(Some(visit), LPARAM(&mut apps as *mut _ as isize));
+        }
+        apps
+    }
 
     fn down(key: VIRTUAL_KEY) -> bool {
         unsafe { GetAsyncKeyState(key.0 as i32) < 0 }
@@ -92,6 +197,7 @@ mod imp {
 
 #[cfg(target_os = "macos")]
 mod imp {
+    use objc2_app_kit::{NSApplicationActivationPolicy, NSWorkspace};
     use std::ffi::c_void;
     use std::process::Command;
 
@@ -157,6 +263,21 @@ mod imp {
     }
     pub fn mouse_down() -> bool {
         unsafe { CGEventSourceButtonState(0, 0) || CGEventSourceButtonState(0, 1) }
+    }
+
+    pub fn focused_app() -> Option<String> {
+        let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
+        Some(app.localizedName()?.to_string())
+    }
+
+    /// Apps that appear in the Dock.
+    pub fn running_apps() -> Vec<String> {
+        NSWorkspace::sharedWorkspace()
+            .runningApplications()
+            .iter()
+            .filter(|a| a.activationPolicy() == NSApplicationActivationPolicy::Regular)
+            .filter_map(|a| Some(a.localizedName()?.to_string()))
+            .collect()
     }
 
     // The ring is a non-activating panel on macOS, so focus never moves.

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { hit, offset } from "../src/lib/geometry.ts";
 import { comboFrom, pretty } from "../src/lib/keys.ts";
-import { addItems, usable, type Item } from "../src/lib/types.ts";
+import { addItems, addProfiles, usable, type Item } from "../src/lib/types.ts";
 
 test("pointing at any bubble selects it", () => {
   for (let count = 1; count <= 8; count++)
@@ -47,6 +47,15 @@ test("imports fit directly, then as a folder, then not at all", () => {
   assert.equal(folded.length, 7);
   assert.equal(folded[6].action.type, "folder");
   assert.equal(addItems(ring(8), ring(1), "x"), null);
+});
+
+test("imported app rings never replace yours", () => {
+  const mine = [{ name: "Mine", windows: "Paint.exe", items: [mute("a")] }];
+  const theirs = [
+    { name: "Theirs", windows: "paint", items: [mute("b")] },
+    { name: "Code", mac: "Code", items: [mute("c")] },
+  ];
+  assert.deepEqual(addProfiles(mine, theirs).map((p) => p.name), ["Mine", "Code"]);
 });
 
 test("launchers need a target for this OS", () => {

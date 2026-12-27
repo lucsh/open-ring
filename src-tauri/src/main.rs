@@ -69,6 +69,7 @@ fn main() {
             settings::save_config,
             settings::pause_trigger,
             settings::set_autostart,
+            settings::running_apps,
             settings::export_config,
             settings::pick_import,
         ])

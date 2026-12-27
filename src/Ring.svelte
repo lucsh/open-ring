@@ -5,12 +5,13 @@
   import X from "@lucide/svelte/icons/x";
   import Icon from "./lib/Icon.svelte";
   import { BUBBLE, SIDE, hit, offset } from "./lib/geometry";
-  import { usable, type Config, type Item } from "./lib/types";
+  import { usable, type Item } from "./lib/types";
 
   const HOLD_MS = 300;
   const mac = navigator.userAgent.includes("Mac");
 
-  let config = $state<Config | null>(null);
+  interface Opened { accent: string; hold: boolean; items: Item[] }
+  let config = $state<Opened | null>(null);
   let path = $state<number[]>([]);
   let selected = $state(-1);
   let volume = $state("");
@@ -19,7 +20,7 @@
   let start: { x: number; y: number } | null = null; // pointer position when this level appeared
   let armed = false; // the pointer has moved since then
   let holding = true; // the trigger is still down
-  let scrolled = false; // the wheel was used, so releasing the trigger shouldn't also click
+  let used = false; // something was clicked or scrolled, so releasing the trigger shouldn't also choose
 
   const items = $derived.by(() => {
     let list: Item[] = config?.items ?? [];
@@ -49,7 +50,6 @@
     if (next >= 0 && !usable(items[next], mac)) next = -1;
     if (next === selected) return;
     selected = next;
-    scrolled = false;
     if (items[next]?.action.type === "volume") {
       volume = "";
       invoke<string>("volume_text").then((t) => (volume = t));
@@ -65,12 +65,12 @@
     if (!current) return back();
     if (current.action.type === "folder") enter([...path, selected]);
     else if (current.action.type === "volume") volume = await invoke<string>("toggle_mute");
-    else invoke("perform", { path: [...path, selected] });
+    else invoke("perform", { path: [...path, selected], stay: holding && !!config?.hold });
   }
 
   function wheel(e: WheelEvent) {
     if (current?.action.type !== "volume") return;
-    scrolled = true;
+    used = true;
     const notches = Math.max(-3, Math.min(3, -e.deltaY / 100));
     invoke<string>("step_volume", { percent: notches * current.action.step }).then((t) => (volume = t));
   }
@@ -78,17 +78,24 @@
   function release({ pointer, held_ms }: { pointer: { x: number; y: number }; held_ms: number }) {
     if (!config || !holding) return;
     point(pointer.x, pointer.y);
+    const hold = config.hold;
+    if (used || (hold && current?.action.type === "volume")) {
+      invoke("close_ring");
+    } else if (current) {
+      // Letting go on a folder opens it to click in, in either mode.
+      holding = false;
+      choose();
+    } else if (hold || held_ms >= HOLD_MS) {
+      invoke("close_ring");
+    }
     holding = false;
-    if (scrolled) invoke("close_ring");
-    else if (current) choose();
-    else if (held_ms >= HOLD_MS) invoke("close_ring");
     // Otherwise it was a tap: stay open for a click.
   }
 
-  listen<Config>("ring:open", (e) => {
+  listen<Opened>("ring:open", (e) => {
     config = e.payload;
     holding = true;
-    scrolled = false;
+    used = false;
     enter([]);
   });
   listen("ring:closed", () => (config = null));
@@ -105,6 +112,7 @@
     if (e.button === 2) return back();
     if (e.button !== 0) return;
     armed = true;
+    used = holding;
     point(e.clientX - SIDE / 2, e.clientY - SIDE / 2);
     choose();
   }}

@@ -12,7 +12,37 @@ pub struct Config {
     pub version: u32,
     pub trigger: String,
     pub accent: String,
+    /// Show the ring only while the trigger is held, instead of letting a tap leave it open.
+    #[serde(default)]
+    pub hold: bool,
     pub items: Vec<Item>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub profiles: Vec<Profile>,
+}
+
+/// A ring that replaces the main one while a particular app is in front.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Profile {
+    pub name: String,
+    /// Program file name, e.g. "Photoshop.exe".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub windows: Option<String>,
+    /// App name as shown in the menu bar, e.g. "Adobe Photoshop".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mac: Option<String>,
+    pub items: Vec<Item>,
+}
+
+impl Profile {
+    fn matches(&self, app: &str) -> bool {
+        let target = if cfg!(target_os = "macos") { &self.mac } else { &self.windows };
+        target.as_deref().is_some_and(|t| !t.trim().is_empty() && app_key(t) == app_key(app))
+    }
+}
+
+fn app_key(name: &str) -> String {
+    let name = name.trim().to_lowercase();
+    name.strip_suffix(".exe").map(str::to_string).unwrap_or(name)
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -98,20 +128,26 @@ impl Config {
         if hex.len() != 6 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
             return Err("The accent colour must look like #00C8B4.".into());
         }
-        validate_items(&self.items, "The ring", 0)
+        validate_items(&self.items, "The ring", 0)?;
+        for (i, p) in self.profiles.iter().enumerate() {
+            let filled = |t: &Option<String>| t.as_deref().is_some_and(|t| !t.trim().is_empty());
+            if !filled(&p.windows) && !filled(&p.mac) {
+                return Err(format!("{}: enter which app this ring is for.", p.name));
+            }
+            let same = |a: &Option<String>, b: &Option<String>| {
+                filled(a) && filled(b) && a.as_deref().map(app_key) == b.as_deref().map(app_key)
+            };
+            if self.profiles[..i].iter().any(|q| same(&q.windows, &p.windows) || same(&q.mac, &p.mac)) {
+                return Err(format!("{}: that app already has a ring.", p.name));
+            }
+            validate_items(&p.items, &p.name, 0)?;
+        }
+        Ok(())
     }
 
-    /// Finds the item reached by following `path` through folders.
-    pub fn item(&self, path: &[usize]) -> Option<&Item> {
-        let (last, folders) = path.split_last()?;
-        let mut items = &self.items;
-        for &i in folders {
-            match &items.get(i)?.action {
-                Action::Folder { items: inner } => items = inner,
-                _ => return None,
-            }
-        }
-        items.get(*last)
+    /// The bubbles to show while `app` is in front.
+    pub fn items_for(&self, app: Option<&str>) -> &[Item] {
+        app.and_then(|app| self.profiles.iter().find(|p| p.matches(app))).map_or(&self.items, |p| &p.items)
     }
 
     /// Everything this config could launch, for the import preview.
@@ -133,8 +169,23 @@ impl Config {
         }
         let mut out = Vec::new();
         walk(&self.items, &mut out);
+        for p in &self.profiles {
+            walk(&p.items, &mut out);
+        }
         out
     }
+}
+
+/// Finds the item reached by following `path` through folders.
+pub fn find<'a>(mut items: &'a [Item], path: &[usize]) -> Option<&'a Item> {
+    let (last, folders) = path.split_last()?;
+    for &i in folders {
+        match &items.get(i)?.action {
+            Action::Folder { items: inner } => items = inner,
+            _ => return None,
+        }
+    }
+    items.get(*last)
 }
 
 fn validate_items(items: &[Item], place: &str, depth: usize) -> Result<(), String> {
@@ -182,13 +233,36 @@ mod tests {
     }
 
     #[test]
+    fn hold_is_optional() {
+        // Configs from before this setting existed must still load.
+        assert!(!include_str!("default-config.json").contains("hold"));
+        assert!(!Config::default().hold);
+    }
+
+    #[test]
     fn follows_paths_into_folders() {
         let c = Config::default();
         let folder = c.items.iter().position(|i| matches!(i.action, Action::Folder { .. })).unwrap();
-        assert!(matches!(c.item(&[folder, 0]).unwrap().action, Action::Open { .. }));
-        assert!(c.item(&[]).is_none());
-        assert!(c.item(&[0, 0]).is_none());
-        assert!(c.item(&[99]).is_none());
+        assert!(matches!(find(&c.items, &[folder, 0]).unwrap().action, Action::Open { .. }));
+        assert!(find(&c.items, &[]).is_none());
+        assert!(find(&c.items, &[0, 0]).is_none());
+        assert!(find(&c.items, &[99]).is_none());
+    }
+
+    #[test]
+    fn picks_the_ring_for_the_app_in_front() {
+        let mut c = Config::default();
+        let items = vec![c.items[3].clone()];
+        let app = |n: &str| Some(n.to_string());
+        c.profiles.push(Profile { name: "Paint".into(), windows: app("Paint.exe"), mac: app("Paint"), items: items.clone() });
+        c.validate().unwrap();
+        assert_eq!(c.items_for(Some("PAINT.EXE")), items);
+        assert_eq!(c.items_for(Some("other.exe")), c.items);
+        assert_eq!(c.items_for(None), c.items);
+        c.profiles.push(Profile { name: "Again".into(), windows: app("paint"), mac: None, items });
+        assert!(c.validate().unwrap_err().contains("already"));
+        c.profiles[1].windows = app(" ");
+        assert!(c.validate().is_err());
     }
 
     #[test]

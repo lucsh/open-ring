@@ -1,5 +1,5 @@
 //! Commands behind the settings window.
-use crate::{config::Config, keys, ring, AppState};
+use crate::{config::Config, keys, platform, ring, AppState};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::ManagerExt;
@@ -15,7 +15,7 @@ pub fn open(app: &AppHandle) {
     }
     let built = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html".into()))
         .title("Actions Ring")
-        .inner_size(900.0, 640.0)
+        .inner_size(920.0, 760.0)
         .min_inner_size(780.0, 560.0)
         // Lets the page use ordinary HTML drag and drop for reordering on Windows.
         .disable_drag_drop_handler()
@@ -97,6 +97,16 @@ pub fn pause_trigger(app: AppHandle, paused: bool) -> Result<(), String> {
     }
     let trigger = state.config.lock().unwrap().trigger.clone();
     set_trigger(&app, &trigger)
+}
+
+/// Apps to offer when adding a ring for one, without duplicates or this app itself.
+#[tauri::command]
+pub fn running_apps() -> Vec<String> {
+    let mut apps = platform::running_apps();
+    apps.retain(|a| !a.to_lowercase().starts_with("actions-ring") && a != "Actions Ring");
+    apps.sort_by_key(|a| a.to_lowercase());
+    apps.dedup_by_key(|a| a.to_lowercase());
+    apps
 }
 
 #[tauri::command]

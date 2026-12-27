@@ -1,6 +1,6 @@
 //! The overlay window: showing it at the pointer, tracking the pointer, and running actions.
 use crate::{
-    config::{Action, MediaCommand},
+    config::{self, Action, Item, MediaCommand},
     keys, platform, AppState,
 };
 use serde::Serialize;
@@ -25,6 +25,15 @@ pub struct RingState {
     pub open: Option<(u64, Place, Instant)>,
     opened: u64,
     previous_focus: isize,
+    /// The bubbles on show, which depend on the app in front.
+    items: Vec<Item>,
+}
+
+#[derive(Serialize, Clone)]
+struct Opened {
+    accent: String,
+    hold: bool,
+    items: Vec<Item>,
 }
 
 #[derive(Serialize, Clone)]
@@ -81,23 +90,35 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             CollectionBehavior::new().can_join_all_spaces().full_screen_auxiliary().stationary().value(),
         );
     }
+    #[cfg(windows)]
+    platform::make_overlay(window.hwnd()?);
     let _ = window;
     Ok(())
 }
 
-fn show_window(window: &WebviewWindow) {
+/// Shows the window centred on `place` without taking focus.
+fn show_window(window: &WebviewWindow, place: Place) {
+    let half = SIDE * place.scale / 2.0;
+    #[cfg(windows)]
+    if let Ok(handle) = window.hwnd() {
+        let (x, y) = ((place.x - half).round() as i32, (place.y - half).round() as i32);
+        platform::show_overlay(handle, x, y, (half * 2.0).round() as i32);
+    }
     #[cfg(target_os = "macos")]
     {
         use tauri_nspanel::ManagerExt;
+        let _ = window.set_position(tauri::LogicalPosition::new(place.x - half, place.y - half));
         if let Ok(panel) = window.app_handle().get_webview_panel("ring") {
             panel.order_front_regardless();
         }
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = window.show();
 }
 
 fn hide_window(window: &WebviewWindow) {
+    #[cfg(windows)]
+    if let Ok(handle) = window.hwnd() {
+        platform::hide_overlay(handle);
+    }
     #[cfg(target_os = "macos")]
     {
         use tauri_nspanel::ManagerExt;
@@ -105,8 +126,6 @@ fn hide_window(window: &WebviewWindow) {
             panel.hide();
         }
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = window.hide();
 }
 
 fn pointer(app: &AppHandle) -> Option<(f64, f64)> {
@@ -149,26 +168,24 @@ pub fn pressed(app: &AppHandle) {
         return;
     }
     let (Some(window), Some(place)) = (app.get_webview_window("ring"), place(app)) else { return };
+    let opened = {
+        let config = state.config.lock().unwrap();
+        Opened {
+            accent: config.accent.clone(),
+            hold: config.hold,
+            items: config.items_for(platform::focused_app().as_deref()).to_vec(),
+        }
+    };
     let id = {
         let mut ring = state.ring.lock().unwrap();
         ring.opened += 1;
         ring.open = Some((ring.opened, place, Instant::now()));
         ring.previous_focus = platform::focused_window();
+        ring.items = opened.items.clone();
         ring.opened
     };
-    let config = state.config.lock().unwrap().clone();
-    let _ = app.emit_to("ring", "ring:open", config);
-
-    let half = SIDE * place.scale / 2.0;
-    #[cfg(target_os = "macos")]
-    let _ = window.set_position(tauri::LogicalPosition::new(place.x - half, place.y - half));
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = window.set_position(tauri::PhysicalPosition::new((place.x - half).round() as i32, (place.y - half).round() as i32));
-        let side = (half * 2.0).round() as u32;
-        let _ = window.set_size(tauri::PhysicalSize::new(side, side));
-    }
-    show_window(&window);
+    let _ = app.emit_to("ring", "ring:open", opened);
+    show_window(&window, place);
     sync_escape(app);
     track(app.clone(), id, place);
 }
@@ -267,12 +284,21 @@ pub fn toggle_mute() -> String {
     platform::volume_text()
 }
 
-/// Closes the ring and runs the chosen item. The page only names a position in the saved
-/// config, so it can't ask for anything the user hasn't configured.
+/// Runs the chosen item. The page only names a position in the ring on show, so it
+/// can't ask for anything the user hasn't configured.
+///
+/// With `stay`, media and mute leave the ring up so they can be clicked repeatedly.
+/// Shortcuts and launchers always close it, since they act on whatever is behind it.
 #[tauri::command]
-pub fn perform(app: AppHandle, path: Vec<usize>) {
+pub fn perform(app: AppHandle, path: Vec<usize>, stay: bool) {
     let state = app.state::<AppState>();
-    let Some(action) = state.config.lock().unwrap().item(&path).map(|i| i.action.clone()) else { return };
+    let Some(action) = config::find(&state.ring.lock().unwrap().items, &path).map(|i| i.action.clone()) else { return };
+    if stay && matches!(action, Action::Media { .. } | Action::Mute) {
+        if let Err(e) = run(&action) {
+            crate::report(&app, &e);
+        }
+        return;
+    }
     let focus = state.ring.lock().unwrap().previous_focus;
     close(&app);
     platform::restore_focus(focus);
