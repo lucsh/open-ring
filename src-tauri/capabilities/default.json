@@ -1,0 +1,5 @@
+{
+  "identifier": "default",
+  "windows": ["ring", "settings"],
+  "permissions": ["core:event:default"]
+}

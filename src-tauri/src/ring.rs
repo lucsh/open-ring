@@ -1,0 +1,313 @@
+//! The overlay window: showing it at the pointer, tracking the pointer, and running actions.
+use crate::{
+    config::{Action, MediaCommand},
+    keys, platform, AppState,
+};
+use serde::Serialize;
+use std::{thread, time::{Duration, Instant}};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+/// Must match SIDE in src/lib/geometry.ts.
+const SIDE: f64 = 360.0;
+
+/// Where the ring is, in desktop units: pixels on Windows, points on macOS.
+#[derive(Clone, Copy)]
+pub struct Place {
+    x: f64,
+    y: f64,
+    scale: f64,
+}
+
+#[derive(Default)]
+pub struct RingState {
+    /// Set while the ring is open. The number tells an old tracking thread to stop.
+    pub open: Option<(u64, Place, Instant)>,
+    opened: u64,
+    previous_focus: isize,
+}
+
+#[derive(Serialize, Clone)]
+struct Pointer {
+    x: f64,
+    y: f64,
+}
+
+#[derive(Serialize, Clone)]
+struct Release {
+    pointer: Pointer,
+    held_ms: u64,
+}
+
+#[cfg(target_os = "macos")]
+mod panel {
+    tauri_nspanel::tauri_panel! {
+        panel!(RingPanel {
+            config: {
+                can_become_key_window: false,
+                can_become_main_window: false,
+                is_floating_panel: true
+            }
+        })
+    }
+}
+
+pub fn create(app: &AppHandle) -> tauri::Result<()> {
+    let window = WebviewWindowBuilder::new(app, "ring", WebviewUrl::App("ring.html".into()))
+        .title("Actions Ring Overlay")
+        .inner_size(SIDE, SIDE)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .visible_on_all_workspaces(true)
+        .focusable(false)
+        .focused(false)
+        .accept_first_mouse(true)
+        .visible(false)
+        .build()?;
+    #[cfg(target_os = "macos")]
+    {
+        use tauri_nspanel::{CollectionBehavior, PanelLevel, StyleMask, WebviewWindowExt};
+        let panel = window.to_panel::<panel::RingPanel>()?;
+        if let Err(e) = panel.add_style_mask(StyleMask::empty().nonactivating_panel().value()) {
+            eprintln!("ring panel may take focus: {e}");
+        }
+        panel.set_level(PanelLevel::PopUpMenu.value());
+        panel.set_hides_on_deactivate(false);
+        panel.set_collection_behavior(
+            CollectionBehavior::new().can_join_all_spaces().full_screen_auxiliary().stationary().value(),
+        );
+    }
+    let _ = window;
+    Ok(())
+}
+
+fn show_window(window: &WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    {
+        use tauri_nspanel::ManagerExt;
+        if let Ok(panel) = window.app_handle().get_webview_panel("ring") {
+            panel.order_front_regardless();
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = window.show();
+}
+
+fn hide_window(window: &WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    {
+        use tauri_nspanel::ManagerExt;
+        if let Ok(panel) = window.app_handle().get_webview_panel("ring") {
+            panel.hide();
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = window.hide();
+}
+
+fn pointer(app: &AppHandle) -> Option<(f64, f64)> {
+    let p = app.cursor_position().ok()?;
+    // macOS reports points multiplied by the primary display's scale.
+    let unit = if cfg!(target_os = "macos") { app.primary_monitor().ok()??.scale_factor() } else { 1.0 };
+    Some((p.x / unit, p.y / unit))
+}
+
+/// Centres the ring on the pointer, moved inward if it would leave the display.
+fn place(app: &AppHandle) -> Option<Place> {
+    let (x, y) = pointer(app)?;
+    for m in app.available_monitors().ok()? {
+        let unit = if cfg!(target_os = "macos") { m.scale_factor() } else { 1.0 };
+        let (left, top) = (m.position().x as f64 / unit, m.position().y as f64 / unit);
+        let (w, h) = (m.size().width as f64 / unit, m.size().height as f64 / unit);
+        if x < left || y < top || x >= left + w || y >= top + h {
+            continue;
+        }
+        let scale = m.scale_factor() / unit;
+        let half = SIDE * scale / 2.0;
+        return Some(Place {
+            x: x.clamp(left + half, (left + w - half).max(left + half)),
+            y: y.clamp(top + half, (top + h - half).max(top + half)),
+            scale,
+        });
+    }
+    Some(Place { x, y, scale: 1.0 })
+}
+
+fn relative(app: &AppHandle, place: Place) -> Option<Pointer> {
+    let (x, y) = pointer(app)?;
+    Some(Pointer { x: (x - place.x) / place.scale, y: (y - place.y) / place.scale })
+}
+
+pub fn pressed(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if state.ring.lock().unwrap().open.is_some() {
+        close(app);
+        return;
+    }
+    let (Some(window), Some(place)) = (app.get_webview_window("ring"), place(app)) else { return };
+    let id = {
+        let mut ring = state.ring.lock().unwrap();
+        ring.opened += 1;
+        ring.open = Some((ring.opened, place, Instant::now()));
+        ring.previous_focus = platform::focused_window();
+        ring.opened
+    };
+    let config = state.config.lock().unwrap().clone();
+    let _ = app.emit_to("ring", "ring:open", config);
+
+    let half = SIDE * place.scale / 2.0;
+    #[cfg(target_os = "macos")]
+    let _ = window.set_position(tauri::LogicalPosition::new(place.x - half, place.y - half));
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = window.set_position(tauri::PhysicalPosition::new((place.x - half).round() as i32, (place.y - half).round() as i32));
+        let side = (half * 2.0).round() as u32;
+        let _ = window.set_size(tauri::PhysicalSize::new(side, side));
+    }
+    show_window(&window);
+    sync_escape(app);
+    track(app.clone(), id, place);
+}
+
+/// Claims Esc while the ring is open and gives it back afterwards. The ring never has keyboard
+/// focus, so it can't see the key itself. Runs on its own thread because shortcuts can't be
+/// changed from inside a shortcut handler; the lock makes the last open or close win.
+fn sync_escape(app: &AppHandle) {
+    let app = app.clone();
+    thread::spawn(move || {
+        let state = app.state::<AppState>();
+        let mut claimed = state.escape.lock().unwrap();
+        let open = state.ring.lock().unwrap().open.is_some();
+        if open == *claimed {
+            return;
+        }
+        let shortcuts = app.global_shortcut();
+        let changed = if open {
+            shortcuts.on_shortcut("Escape", |app, _, event| {
+                if event.state == ShortcutState::Pressed {
+                    close(app);
+                }
+            })
+        } else {
+            shortcuts.unregister("Escape")
+        };
+        if changed.is_ok() {
+            *claimed = open;
+        }
+    });
+}
+
+/// Streams the pointer to the ring. Polling also covers the pointer leaving the window,
+/// so quick flicks register and clicking elsewhere dismisses the ring.
+fn track(app: AppHandle, id: u64, place: Place) {
+    thread::spawn(move || {
+        let mut was_down = platform::mouse_down();
+        loop {
+            let current = app.state::<AppState>().ring.lock().unwrap().open.map(|(id, ..)| id);
+            if current != Some(id) {
+                return;
+            }
+            if let Some(p) = relative(&app, place) {
+                let down = platform::mouse_down();
+                let outside = p.x.abs().max(p.y.abs()) > SIDE / 2.0;
+                if down && !was_down && outside {
+                    close(&app);
+                    return;
+                }
+                was_down = down;
+                let _ = app.emit_to("ring", "ring:pointer", p);
+            }
+            thread::sleep(Duration::from_millis(12));
+        }
+    });
+}
+
+pub fn released(app: &AppHandle) {
+    let Some((_, place, since)) = app.state::<AppState>().ring.lock().unwrap().open else { return };
+    if let Some(pointer) = relative(app, place) {
+        let held_ms = since.elapsed().as_millis() as u64;
+        let _ = app.emit_to("ring", "ring:release", Release { pointer, held_ms });
+    }
+}
+
+pub fn close(app: &AppHandle) {
+    if app.state::<AppState>().ring.lock().unwrap().open.take().is_none() {
+        return;
+    }
+    let _ = app.emit_to("ring", "ring:closed", ());
+    if let Some(window) = app.get_webview_window("ring") {
+        hide_window(&window);
+    }
+    sync_escape(app);
+}
+
+#[tauri::command]
+pub fn close_ring(app: AppHandle) {
+    close(&app);
+}
+
+#[tauri::command]
+pub fn volume_text() -> String {
+    platform::volume_text()
+}
+
+#[tauri::command]
+pub fn step_volume(percent: f32) -> String {
+    let _ = platform::step_volume(percent.clamp(-25.0, 25.0));
+    platform::volume_text()
+}
+
+#[tauri::command]
+pub fn toggle_mute() -> String {
+    let _ = platform::toggle_mute();
+    platform::volume_text()
+}
+
+/// Closes the ring and runs the chosen item. The page only names a position in the saved
+/// config, so it can't ask for anything the user hasn't configured.
+#[tauri::command]
+pub fn perform(app: AppHandle, path: Vec<usize>) {
+    let state = app.state::<AppState>();
+    let Some(action) = state.config.lock().unwrap().item(&path).map(|i| i.action.clone()) else { return };
+    let focus = state.ring.lock().unwrap().previous_focus;
+    close(&app);
+    platform::restore_focus(focus);
+    thread::spawn(move || {
+        // Keys still held from the trigger would otherwise mix into the shortcut we send.
+        let start = Instant::now();
+        while platform::modifiers_down() && start.elapsed() < Duration::from_millis(1500) {
+            thread::sleep(Duration::from_millis(10));
+        }
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if let Err(e) = run(&action) {
+                crate::report(&handle, &e);
+            }
+        });
+    });
+}
+
+fn run(action: &Action) -> Result<(), String> {
+    let mac = cfg!(target_os = "macos");
+    match action {
+        Action::Media { command } => keys::tap(match command {
+            MediaCommand::PlayPause => enigo::Key::MediaPlayPause,
+            MediaCommand::Next => enigo::Key::MediaNextTrack,
+            MediaCommand::Previous => enigo::Key::MediaPrevTrack,
+        }),
+        Action::Mute => platform::toggle_mute(),
+        Action::Keys { keys, mac: other } => {
+            keys::send(&keys::parse_combo(if mac { other.as_ref().unwrap_or(keys) } else { keys })?)
+        }
+        Action::Open { windows, mac: other } => match if mac { other } else { windows } {
+            Some(target) => platform::open(target),
+            None => Err("This bubble has nothing to open on this computer.".into()),
+        },
+        // The ring handles these itself.
+        Action::Volume { .. } | Action::Folder { .. } => Ok(()),
+    }
+}

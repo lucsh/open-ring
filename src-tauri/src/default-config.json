@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "trigger": "F8",
+  "accent": "#00C8B4",
+  "items": [
+    { "label": "Play / Pause", "icon": "play", "action": { "type": "media", "command": "play-pause" } },
+    { "label": "Volume", "icon": "volume", "action": { "type": "volume", "step": 2 } },
+    { "label": "Next", "icon": "next", "action": { "type": "media", "command": "next" } },
+    { "label": "Mute", "icon": "mute", "action": { "type": "mute" } },
+    { "label": "Screenshot", "icon": "camera", "action": { "type": "keys", "keys": "Win+Shift+S", "mac": "Cmd+Shift+5" } },
+    { "label": "Apps", "icon": "folder", "action": { "type": "folder", "items": [
+      { "label": "Files", "icon": "files", "action": { "type": "open", "windows": "explorer.exe", "mac": "Finder" } },
+      { "label": "Browser", "icon": "globe", "action": { "type": "open", "windows": "https://www.google.com", "mac": "https://www.google.com" } },
+      { "label": "Calculator", "icon": "calculator", "action": { "type": "open", "windows": "calc.exe", "mac": "Calculator" } },
+      { "label": "Settings", "icon": "settings", "action": { "type": "open", "windows": "ms-settings:", "mac": "System Settings" } }
+    ] } },
+    { "label": "Previous", "icon": "previous", "action": { "type": "media", "command": "previous" } },
+    { "label": "All windows", "icon": "windows", "action": { "type": "keys", "keys": "Win+Tab", "mac": "Ctrl+Up" } }
+  ]
+}
